@@ -45,8 +45,18 @@ function normalizeUser(u) {
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(readCachedUser);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(() => {
+    const cached = readCachedUser();
+    return cached && cached.id ? normalizeUser(cached) : cached;
+  });
+  // 本地已有登录用户时直接进入工作台，不再等 /auth/me 返回：
+  //   弱网/代理不畅时 me() 可能要经历 15s×3 次重试（~45s），期间整页只有全屏转圈，
+  //   用户看到的就是「一直加载中」。真正的失效（401/被封禁）由 me() 或任意接口的 401 触发
+  //   pw:auth-expired → 清缓存回登录页，不需要在启动时阻塞。
+  const [loading, setLoading] = useState(() => {
+    const cached = readCachedUser();
+    return !(cached && cached.id);
+  });
 
   // 启动态：调 /auth/me 校验后端用户是否仍存在
   //   双通道凭证（根治移动端「重开浏览器就掉登录」）：

@@ -386,7 +386,10 @@ export function safeUser(u) {
 
 // ethan_users：账号表（多用户体系 2026-09 新建）
 //   注意：用户表是独立 TEXT id（UUID），与 ethan_* 业务表的 user_id 类型完全对齐
+//   本函数在 resolveUser 里每个请求都会调用 → 用模块级 flag 缓存 DDL，只在 isolate 内首次执行
+let _usersTableReady = false;
 export async function ensureUsersTable(env) {
+  if (_usersTableReady) return;
   try {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ethan_users (
       id TEXT PRIMARY KEY,
@@ -437,11 +440,15 @@ export async function ensureUsersTable(env) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`).run();
   } catch (_) {}
+  _usersTableReady = true;
 }
 
 // ethan_user_settings 表辅助：确保表存在；KV 结构 (user_id, k, v, updated_at, version)
 //   version 列：单调递增版本号，供 cloudKV 同步层做乐观并发与字段级合并
+//   每个 KV 读写都会调用 → 同样用 flag 缓存，避免每次请求都跑 CREATE/ALTER
+let _userSettingsTableReady = false;
 export async function ensureUserSettingsTable(env) {
+  if (_userSettingsTableReady) return;
   try {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ethan_user_settings (
       user_id TEXT NOT NULL,
@@ -456,6 +463,7 @@ export async function ensureUserSettingsTable(env) {
       await env.DB.prepare(`ALTER TABLE ethan_user_settings ADD COLUMN version INTEGER NOT NULL DEFAULT 0`).run();
     } catch (_) {}
   } catch (_) {}
+  _userSettingsTableReady = true;
 }
 // 返回纯字符串值（向后兼容：weread/cover handler 仍按字符串用）
 export async function settingGet(env, k) {
@@ -507,7 +515,9 @@ export async function settingMerge(env, k, partial) {
 }
 
 // ethan_recycle_bin 回收站：软删除快照（user_id, source_type, source_id, payload, deleted_at）
+let _recycleBinTableReady = false;
 export async function ensureRecycleBinTable(env) {
+  if (_recycleBinTableReady) return;
   try {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ethan_recycle_bin (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -517,6 +527,7 @@ export async function ensureRecycleBinTable(env) {
       payload TEXT NOT NULL,
       deleted_at TEXT
     )`).run();
+    _recycleBinTableReady = true;
   } catch (_) {}
 }
 
@@ -587,7 +598,11 @@ export async function recycleSnapshot(env, sourceType, sourceId, table, extra) {
 }
 
 // 重复事项表懒迁移：repeat_rule 列 + ethan_schedule_occurrences 例外表
+//   ⚠️ 首页/日历每次 list 都会调用本函数：所有 DDL + 旧数据回填 UPDATE 只在 isolate 内首次执行。
+//   曾因每次都跑 10 条 DDL（多数必然失败）+ 一条全表 UPDATE 回填，导致每次打开页面都排队写库。
+let _scheduleRepeatReady = false;
 export async function ensureScheduleRepeat(env) {
+  if (_scheduleRepeatReady) return;
   try { await env.DB.prepare(`ALTER TABLE ethan_schedules ADD COLUMN repeat_rule TEXT DEFAULT 'none'`).run(); } catch (_) {}
   try {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ethan_schedule_occurrences (
@@ -613,4 +628,5 @@ export async function ensureScheduleRepeat(env) {
   // 二级任务拆解：JSON 数组 [{id,title,min,done}]；一级任务备注（完成情况 / 未完成原因）
   try { await env.DB.prepare(`ALTER TABLE ethan_schedules ADD COLUMN subtasks TEXT`).run(); } catch (_) {}
   try { await env.DB.prepare(`ALTER TABLE ethan_schedules ADD COLUMN note TEXT`).run(); } catch (_) {}
+  _scheduleRepeatReady = true;
 }

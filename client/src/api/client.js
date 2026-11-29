@@ -38,13 +38,24 @@ async function fetchPages(path, body = {}, method = 'POST') {
   if (!isGET) init.body = JSON.stringify(body || {});
 
   let res;
+  let data = null;
+  let parseFailed = false;
   for (let attempt = 0; ; attempt++) {
     // 每次尝试用独立的 AbortController：15 秒超时（覆盖弱网 + Functions/D1 冷启动）
+    // 关键：超时必须覆盖「响应体读取」全过程。若只在 fetch 返回（拿到响应头）后清除定时器，
+    // 一旦响应体中途卡住（弱网 / 代理断流），res.json() 会无限等待 —— 页面就永远停在「加载中」。
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 15000);
+    // 导出/备份返回全量数据，传输时间可能超过 15 秒，单独给足 60 秒
+    const timer = setTimeout(() => ctl.abort(), path.startsWith('/backup/') ? 60000 : 15000);
     let netErr = null;
+    data = null;
+    parseFailed = false;
     try {
       res = await fetch('/api' + path, { ...init, signal: ctl.signal });
+      const text = await res.text();
+      if (text) {
+        try { data = JSON.parse(text); } catch { parseFailed = true; }
+      }
     } catch (e) {
       netErr = e;
     } finally {
@@ -59,12 +70,10 @@ async function fetchPages(path, body = {}, method = 'POST') {
     break;
   }
 
-  let data;
-  try { data = await res.json(); } catch { data = null; }
   // 200 但响应体不是 JSON（如 Functions 路由缺失时被 SPA 兜底 `/* /index.html 200` 接管）：
   // 此时 data 为 null，若不显式抛错，写操作会拿到 null 却误报「创建成功」
   if (data === null || typeof data !== 'object') {
-    throw new Error(`接口响应异常（HTTP ${res.status}，非 JSON），请刷新页面重试，若持续出现请联系排查`);
+    throw new Error(`接口响应异常（HTTP ${res.status}${parseFailed ? '，响应解析失败' : '，非 JSON'}），请刷新页面重试，若持续出现请联系排查`);
   }
   if (!res.ok || data?.error) {
     const msg = data?.error || (data?.message) || `请求失败 (${res.status})`;

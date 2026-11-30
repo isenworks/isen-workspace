@@ -216,6 +216,31 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
     if (autoFocus) editorRef.current?.focus();
   }, [autoFocus]);
 
+  // 编辑器宽度变化（窗口缩放 / 侧栏收起）时重算多图列数与比例：窄屏自动降列
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el) return;
+    let lastW = el.clientWidth;
+    let raf = 0;
+    const relayout = () => {
+      if (el.clientWidth === lastW) return;
+      lastW = el.clientWidth;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => layoutImageRows(editorRef.current));
+    };
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(relayout);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', relayout);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', relayout);
+      ro?.disconnect();
+    };
+  }, []);
+
   // 工具栏列表按钮的激活态：跟随光标所在块，与飞书一致
   useEffect(() => {
     if (!focused) { setListMode(null); return; }
@@ -958,12 +983,143 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
     return ph;
   }
 
-  // 连续插入/粘贴的图片并排成一行（2～4 列）：只改属性与内联样式，不动节点，避免打断光标
-  // 图片之间只允许空白文本或 <br>，遇到文字/其它块即断开成新的一行
+  // ===== 多图排版（参考腾讯文档）=====
+  // 连续插入/粘贴的图片自动成组；组内按原图宽高比分配宽度 → 整组等高、边缘齐平，
+  // 不再出现「固定百分比 + 比例不同 → 高低错落」。声明列数记在 data-row，
+  // 窄屏只压缩实际列数，不回写声明值，回到宽屏自动恢复。
+  const isImgNode = n => n?.nodeType === 1 && n.matches?.('img.qc-img');
+  const isFillerNode = n => (n?.nodeType === 3 && !n.nodeValue.trim())
+    || (n?.nodeType === 1 && n.tagName === 'BR');
+
+  function imageAspect(img) {
+    const w = img.naturalWidth || 0;
+    const h = img.naturalHeight || 0;
+    return w > 0 && h > 0 ? w / h : 4 / 3;
+  }
+
+  // 一行最多几张：随编辑器宽度自适应，手机上不会挤成一条细线
+  function maxRowCols(ed) {
+    const w = ed?.clientWidth || 0;
+    if (w >= 520) return 4;
+    if (w >= 420) return 3;
+    if (w >= 340) return 2;
+    return 1;
+  }
+
+  // 与某张图同处一行（中间只有空白/<br>）的图片组
+  function imageRowGroup(img) {
+    if (!img) return [];
+    if (!img.parentElement) return [img];
+    const group = [img];
+    let n = img.previousSibling;
+    while (n) {
+      if (isImgNode(n)) { group.unshift(n); n = n.previousSibling; continue; }
+      if (!isFillerNode(n)) break;
+      n = n.previousSibling;
+    }
+    n = img.nextSibling;
+    while (n) {
+      if (isImgNode(n)) { group.push(n); n = n.nextSibling; continue; }
+      if (!isFillerNode(n)) break;
+      n = n.nextSibling;
+    }
+    return group;
+  }
+
+  function clearRowStyle(img) {
+    delete img.dataset.row;
+    delete img.dataset.cols;
+    img.style.width = '';
+    img.style.maxWidth = '';
+    img.style.height = '';
+    img.style.marginLeft = '';
+    img.style.marginRight = '';
+  }
+
+  function layoutGroup(ed, imgs) {
+    const n = imgs.length;
+    if (n === 1) {
+      const img = imgs[0];
+      if (img.dataset.row) {
+        clearRowStyle(img);
+        if (img.dataset.align === 'center') { img.style.marginLeft = 'auto'; img.style.marginRight = 'auto'; }
+        else if (img.dataset.align === 'right') { img.style.marginLeft = 'auto'; img.style.marginRight = '0'; }
+      }
+      return;
+    }
+    // 用户手动选择的列数记在 data-cols；没选过就按张数自动（最多 4 列）
+    const explicit = imgs
+      .map(el => parseInt(el.dataset.cols, 10))
+      .find(v => v >= 1 && v <= 4);
+    const declared = explicit || Math.min(n, 4);
+    const cols = Math.max(1, Math.min(declared, maxRowCols(ed), n));
+
+    // 清掉组内图片之间的空白/换行（光标落在这里时挪到组尾，避免输入丢失）
+    const sel = window.getSelection();
+    let caretLost = false;
+    for (let k = 0; k < n - 1; k++) {
+      let sib = imgs[k].nextSibling;
+      while (sib && sib !== imgs[k + 1]) {
+        const next = sib.nextSibling;
+        if (isFillerNode(sib)) {
+          if (sel?.anchorNode && (sel.anchorNode === sib || sib.contains?.(sel.anchorNode))) caretLost = true;
+          sib.remove();
+        }
+        sib = next;
+      }
+    }
+
+    const setRow = (img, width) => {
+      img.dataset.row = String(declared); // 存声明值，窄屏压缩不覆盖
+      delete img.dataset.align;
+      img.style.height = '';
+      img.style.marginLeft = '';
+      img.style.maxWidth = '100%';
+      img.style.width = width;
+    };
+
+    if (cols === 1) {
+      imgs.forEach(img => { setRow(img, '100%'); img.style.marginRight = '0'; });
+    } else {
+      for (let s = 0; s < n; s += cols) {
+        const chunk = imgs.slice(s, s + cols);
+        const ars = chunk.map(imageAspect);
+        const sum = ars.reduce((a, b) => a + b, 0) || chunk.length;
+        const gaps = (chunk.length - 1) * 4;
+        chunk.forEach((img, idx) => {
+          const ratio = ars[idx] / sum;
+          setRow(img, `calc((100% - ${gaps}px) * ${ratio.toFixed(4)})`);
+          img.style.marginRight = idx === chunk.length - 1 ? '0' : '4px';
+        });
+        // 一段排满后换行，第 5、6 张不会被挤乱
+        if (s + cols < n) {
+          const last = chunk[chunk.length - 1];
+          if (!(last.nextSibling?.nodeType === 1 && last.nextSibling.tagName === 'BR')) {
+            last.after(document.createElement('br'));
+          }
+        }
+      }
+    }
+
+    if (caretLost && sel) {
+      const r = document.createRange();
+      r.setStartAfter(imgs[n - 1]);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
+
+    // 图片未加载完时比例未知：load 后按真实宽高比重排
+    imgs.forEach(img => {
+      if (!img.complete || !img.naturalWidth) {
+        img.addEventListener('load', () => layoutImageRows(editorRef.current || ed), { once: true });
+      }
+    });
+  }
+
   function layoutImageRows(ed) {
     if (!ed) return;
-    const isFiller = n => (n.nodeType === 3 && !n.nodeValue.trim())
-      || (n.nodeType === 1 && n.tagName === 'BR');
+    const isFiller = isFillerNode;
     const parents = new Set([ed]);
     ed.querySelectorAll('img.qc-img').forEach(img => { if (img.parentElement) parents.add(img.parentElement); });
     parents.forEach(parent => {
@@ -975,50 +1131,28 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
         const imgs = [node];
         let j = i + 1;
         while (j < kids.length) {
-          const n = kids[j];
-          if (n.nodeType === 1 && n.matches?.('img.qc-img')) { imgs.push(n); j += 1; continue; }
-          if (isFiller(n)) { j += 1; continue; }
+          const nx = kids[j];
+          if (isImgNode(nx)) { imgs.push(nx); j += 1; continue; }
+          if (isFiller(nx)) { j += 1; continue; }
           break;
         }
-        if (imgs.length > 1) {
-          const cols = String(Math.min(imgs.length, 4));
-          // 先清掉图片之间的换行/空白：否则 <br> 会强制断行，宽度再算也对不上
-          const sel = window.getSelection();
-          let caretLost = false;
-          let node = imgs[0].nextSibling;
-          while (node && node !== imgs[imgs.length - 1]) {
-            const next = node.nextSibling;
-            const gap = (node.nodeType === 3 && !node.nodeValue.trim())
-              || (node.nodeType === 1 && node.tagName === 'BR');
-            if (gap) {
-              if (sel?.anchorNode && (sel.anchorNode === node
-                || (node.nodeType === 1 && node.contains(sel.anchorNode)))) caretLost = true;
-              node.remove();
-            }
-            node = next;
-          }
-          imgs.forEach(img => {
-            img.dataset.row = cols;
-            // 并排时统一按列宽排布，旧的单图宽度/对齐不能再生效
-            img.style.width = '';
-            img.style.height = '';
-            img.style.marginLeft = '';
-            img.style.marginRight = '';
-            delete img.dataset.align;
-          });
-          if (caretLost && sel) {
-            const r = document.createRange();
-            r.setStartAfter(imgs[imgs.length - 1]);
-            r.collapse(true);
-            sel.removeAllRanges();
-            sel.addRange(r);
-          }
-        } else {
-          delete imgs[0].dataset.row;
-        }
+        layoutGroup(ed, imgs);
         i = j;
       }
     });
+  }
+
+  // 工具条：整组切换「一行 N 张」
+  function setGroupCols(cols) {
+    const img = selImgRef.current;
+    if (!img) return;
+    imageRowGroup(img).forEach(el => {
+      el.dataset.cols = String(cols);
+      el.dataset.row = String(cols);
+    });
+    layoutImageRows(editorRef.current);
+    touch();
+    requestAnimationFrame(syncImgBox);
   }
 
   // 上传成功：占位 → 正文 <img>（只存 URL）
@@ -1268,7 +1402,7 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
     e.stopPropagation();
     // 并排的图片一旦手动缩放就退出并排（否则内联宽度会把整行撑破）
     if (img.dataset.row) {
-      img.parentElement?.querySelectorAll?.('img.qc-img[data-row]').forEach(el => delete el.dataset.row);
+      imageRowGroup(img).forEach(clearRowStyle);
     }
     const dirX = corner.endsWith('e') ? 1 : -1; // 右手柄向右变大，左手柄向左变大
     const startX = e.clientX;
@@ -1702,7 +1836,11 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
     </div>
   );
 
-  // 图片选中态：四角缩放手柄 + 浮动工具条（对齐 / 预览 / 删除）
+  // 图片选中态：四角缩放手柄 + 浮动工具条（对齐 / 排版 / 预览 / 删除）
+  const selRowGroup = imgBox && selImgRef.current ? imageRowGroup(selImgRef.current) : [];
+  const rowCols = selRowGroup.length
+    ? (parseInt(selRowGroup[0].dataset.cols, 10) || Math.min(selRowGroup.length, 4))
+    : 0;
   const imgOverlay = imgBox && (
     <>
       <div className="qc-img-stage" style={{ top: imgBox.top, left: imgBox.left, width: imgBox.width, height: imgBox.height }}>
@@ -1715,10 +1853,10 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
         className="qc-img-tools"
         style={{
           top: imgBox.top > 44 ? imgBox.top - 40 : imgBox.top + imgBox.height + 10,
-          left: Math.max(0, Math.min(imgBox.left, (wrapRef.current?.clientWidth || imgBox.left + 220) - 172)),
+          left: Math.max(0, Math.min(imgBox.left, (wrapRef.current?.clientWidth || imgBox.left + 320) - 312)),
         }}
       >
-        {[
+        {selRowGroup.length <= 1 && [
           ['left', '左对齐', <><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="14" y2="12" /><line x1="3" y1="18" x2="18" y2="18" /></>],
           ['center', '居中', <><line x1="3" y1="6" x2="21" y2="6" /><line x1="6.5" y1="12" x2="17.5" y2="12" /><line x1="4.5" y1="18" x2="19.5" y2="18" /></>],
           ['right', '右对齐', <><line x1="3" y1="6" x2="21" y2="6" /><line x1="10" y1="12" x2="21" y2="12" /><line x1="6" y1="18" x2="21" y2="18" /></>],
@@ -1734,6 +1872,30 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">{icon}</svg>
           </button>
         ))}
+        {selRowGroup.length > 1 && (
+          <>
+            <span className="qc-img-count">{selRowGroup.length} 张</span>
+            <span className="qc-img-sep" />
+            {[1, 2, 3, 4].map(c => (
+              <button
+                key={c}
+                type="button"
+                title={`一行 ${c} 张`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setGroupCols(c)}
+                className={`qc-img-btn ${rowCols === c ? 'on' : ''}`}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  {Array.from({ length: c }).map((_, idx) => {
+                    const gap = 2;
+                    const w = (20 - (c - 1) * gap) / c;
+                    return <rect key={idx} x={2 + idx * (w + gap)} y="5" width={w} height="14" rx="1.5" />;
+                  })}
+                </svg>
+              </button>
+            ))}
+          </>
+        )}
         <span className="qc-img-sep" />
         <button
           type="button"

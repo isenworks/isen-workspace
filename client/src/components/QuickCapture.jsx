@@ -1062,6 +1062,102 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
     touch(); // 全部落地后统一压 undo 快照 + 触发自动保存
   }
 
+  // 图片选中时的复制/剪切：把小记里的图片写进系统剪贴板（text/html + text/plain）
+  //   HTML 里用绝对 URL，粘贴回编辑器或其它应用（飞书/文档）都能还原成图片
+  function imageClipboardPayload(img) {
+    const abs = new URL(img.currentSrc || img.src, window.location.href).href;
+    return { abs, html: `<img src="${abs}" alt="图片">` };
+  }
+
+  async function copySelectedImage(cut) {
+    const img = selImgRef.current;
+    if (!img) return false;
+    const { abs, html } = imageClipboardPayload(img);
+    const caret = savedRangeRef.current?.cloneRange?.() || null;
+    let ok = false;
+    let usedFallback = false;
+    try {
+      if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([abs], { type: 'text/plain' }),
+        })]);
+        ok = true;
+      }
+    } catch (_) { ok = false; }
+    if (!ok) {
+      usedFallback = true;
+      // 兜底（部分浏览器禁止异步写 HTML）：临时选中一段 <img> 用原生 copy 复制
+      try {
+        const holder = document.createElement('div');
+        holder.setAttribute('contenteditable', 'true');
+        holder.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;pointer-events:none;';
+        holder.innerHTML = html;
+        document.body.appendChild(holder);
+        const sel = window.getSelection();
+        const r = document.createRange();
+        r.selectNodeContents(holder);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        ok = document.execCommand('copy');
+        sel.removeAllRanges();
+        holder.remove();
+      } catch (_) { ok = false; }
+    }
+    // 兜底路径会移动选区：仅复制时把光标还原，避免打断继续输入
+    if (usedFallback && !cut && caret) {
+      const sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(caret); }
+    }
+    if (ok && cut) removeSelectedImage();
+    if (!ok) toast.error('复制失败，请重试');
+    return ok;
+  }
+
+  // 编辑器内按 Ctrl/Cmd+C / X（图片选中态）
+  function onCopyEvent(e) {
+    const img = selImgRef.current;
+    if (!img) return;
+    e.preventDefault();
+    const { abs, html } = imageClipboardPayload(img);
+    e.clipboardData.setData('text/html', html);
+    e.clipboardData.setData('text/plain', abs);
+  }
+  function onCutEvent(e) {
+    const img = selImgRef.current;
+    if (!img) return;
+    e.preventDefault();
+    const { abs, html } = imageClipboardPayload(img);
+    e.clipboardData.setData('text/html', html);
+    e.clipboardData.setData('text/plain', abs);
+    removeSelectedImage();
+  }
+
+  // 粘贴图片（HTML 里的 <img>）：同源/外链直接插入；data: 内联图转文件上传到 R2，避免撑大正文
+  async function insertPastedImages(srcs) {
+    if (!srcs.length || !editorRef.current) return;
+    for (const src of srcs) {
+      const ph = insertImagePlaceholder();
+      if (!ph) return;
+      if (/^data:/i.test(src)) {
+        try {
+          const blob = await (await fetch(src)).blob();
+          const file = new File([blob], `paste-${Date.now()}.png`, { type: blob.type || 'image/png' });
+          const packed = await compressImage(file);
+          if (!packed) throw new Error('不支持的图片格式');
+          const r = await API.inbox.uploadImage(packed.blob, packed.name);
+          if (ph.isConnected) finishImagePlaceholder(ph, r.url);
+        } catch (e) {
+          ph.remove();
+          toast.error(e.message || '图片粘贴失败');
+        }
+      } else if (ph.isConnected) {
+        finishImagePlaceholder(ph, src);
+      }
+    }
+    touch();
+  }
+
   // 粘贴统一转纯文本：网页/文档带进来的字体、颜色、外链结构会破坏小记样式
   // （但剪贴板里有图片时优先收图：截图工具粘贴的就是 image/* 文件）
   function onPaste(e) {
@@ -1072,6 +1168,19 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
       e.preventDefault();
       addImages(imgs);
       return;
+    }
+    // 复制的网页/图片带 HTML <img>：直接还原成图片（小记内复制粘贴即走这条）
+    const html = dt.getData('text/html');
+    if (html && /<img\b/i.test(html)) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const srcs = [...doc.querySelectorAll('img')]
+        .map(el => String(el.getAttribute('src') || '').trim())
+        .filter(s => /^(https?:|\/|data:image\/)/i.test(s));
+      if (srcs.length) {
+        e.preventDefault();
+        insertPastedImages(srcs);
+        return;
+      }
     }
     const text = dt.getData('text/plain');
     e.preventDefault();
@@ -1263,6 +1372,13 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
   }
 
   function onKeyDown(e) {
+    // 图片选中态：复制 / 剪切
+    if ((e.ctrlKey || e.metaKey) && selImgRef.current
+      && ['c', 'C', 'x', 'X'].includes(e.key)) {
+      e.preventDefault();
+      copySelectedImage(e.key.toLowerCase() === 'x');
+      return;
+    }
     // 图片选中态：Delete/Backspace 删除，Esc 取消选中
     if ((e.key === 'Backspace' || e.key === 'Delete') && selImgRef.current) {
       e.preventDefault();
@@ -1664,6 +1780,8 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
+          onCopy={onCopyEvent}
+          onCut={onCutEvent}
           onDragOver={onDragOver}
           onDrop={onDrop}
           onClick={onEditorClick}

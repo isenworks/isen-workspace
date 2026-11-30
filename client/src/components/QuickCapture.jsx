@@ -1006,6 +1006,9 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
     return 1;
   }
 
+  // 多图组的行高上限（px）：大 = 铺满整行，中/小 = 整行等比缩小
+  const ROW_HEIGHTS = { sm: 200, md: 320, lg: 0 };
+
   // 与某张图同处一行（中间只有空白/<br>）的图片组
   function imageRowGroup(img) {
     if (!img) return [];
@@ -1053,6 +1056,10 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
       .find(v => v >= 1 && v <= 4);
     const declared = explicit || Math.min(n, 4);
     const cols = Math.max(1, Math.min(declared, maxRowCols(ed), n));
+    const explicitSize = imgs
+      .map(el => el.dataset.size)
+      .find(v => v === 'sm' || v === 'md' || v === 'lg');
+    const size = explicitSize || 'md';
 
     // 清掉组内图片之间的空白/换行（光标落在这里时挪到组尾，避免输入丢失）
     const sel = window.getSelection();
@@ -1081,14 +1088,20 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
     if (cols === 1) {
       imgs.forEach(img => { setRow(img, '100%'); img.style.marginRight = '0'; });
     } else {
-      for (let s = 0; s < n; s += cols) {
+      // 行高上限：铺满整行时竖图（手机截图）会高得离谱，默认「中」压到 320px，
+      // 整行按比例缩小并左对齐（不再是等宽裁切，图片完整不变形）
+      const preset = ROW_HEIGHTS[size] || 0;
+      const W = imgs[0].parentElement?.clientWidth || ed.clientWidth || 0;
+      if (W) for (let s = 0; s < n; s += cols) {
         const chunk = imgs.slice(s, s + cols);
         const ars = chunk.map(imageAspect);
         const sum = ars.reduce((a, b) => a + b, 0) || chunk.length;
         const gaps = (chunk.length - 1) * 4;
+        const avail = Math.max(120, W - gaps);
+        let h = avail / sum; // 铺满整行时的高度（等比等高）
+        if (preset && h > preset) h = preset;
         chunk.forEach((img, idx) => {
-          const ratio = ars[idx] / sum;
-          setRow(img, `calc((100% - ${gaps}px) * ${ratio.toFixed(4)})`);
+          setRow(img, `${Math.max(24, Math.round(h * ars[idx]))}px`);
           img.style.marginRight = idx === chunk.length - 1 ? '0' : '4px';
         });
         // 一段排满后换行，第 5、6 张不会被挤乱
@@ -1150,6 +1163,16 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
       el.dataset.cols = String(cols);
       el.dataset.row = String(cols);
     });
+    layoutImageRows(editorRef.current);
+    touch();
+    requestAnimationFrame(syncImgBox);
+  }
+
+  // 工具条：整组切换图片大小（小/中/大）
+  function setGroupSize(size) {
+    const img = selImgRef.current;
+    if (!img) return;
+    imageRowGroup(img).forEach(el => { el.dataset.size = size; });
     layoutImageRows(editorRef.current);
     touch();
     requestAnimationFrame(syncImgBox);
@@ -1841,6 +1864,7 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
   const rowCols = selRowGroup.length
     ? (parseInt(selRowGroup[0].dataset.cols, 10) || Math.min(selRowGroup.length, 4))
     : 0;
+  const rowSize = selRowGroup.map(el => el.dataset.size).find(v => v) || 'md';
   const imgOverlay = imgBox && (
     <>
       <div className="qc-img-stage" style={{ top: imgBox.top, left: imgBox.left, width: imgBox.width, height: imgBox.height }}>
@@ -1853,7 +1877,7 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
         className="qc-img-tools"
         style={{
           top: imgBox.top > 44 ? imgBox.top - 40 : imgBox.top + imgBox.height + 10,
-          left: Math.max(0, Math.min(imgBox.left, (wrapRef.current?.clientWidth || imgBox.left + 320) - 312)),
+          left: Math.max(0, Math.min(imgBox.left, (wrapRef.current?.clientWidth || imgBox.left + 380) - 372)),
         }}
       >
         {selRowGroup.length <= 1 && [
@@ -1893,6 +1917,17 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
                   })}
                 </svg>
               </button>
+            ))}
+            <span className="qc-img-sep" />
+            {[['sm', '小'], ['md', '中'], ['lg', '大']].map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                title={`图片大小：${label}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setGroupSize(v)}
+                className={`qc-img-btn qc-img-btn--txt ${rowSize === v ? 'on' : ''}`}
+              >{label}</button>
             ))}
           </>
         )}

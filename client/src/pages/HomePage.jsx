@@ -508,6 +508,8 @@ export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, o
   // 同范围请求在途时复用同一 Promise，避免移动端冷启动时的重复请求风暴
   const schedReqRef = useRef(0);
   const schedInflightRef = useRef(null);
+  // 列表当前已覆盖的日期范围：今日聚焦翻到范围外时按单日补拉（见下方 effect）
+  const schedRangeRef = useRef(null);
 
   /* ===== 本地勾选意图（权威覆盖层） =====
    * 症状：勾选后过一会跳回未勾 + 进度归零，再过一会又自己恢复。
@@ -542,12 +544,14 @@ export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, o
 
   const loadSched = useCallback(() => {
     const from = weekOffset < 0 ? viewWeekStartStr : weekStartStr;
+    const to = addDaysISO(todayStr, 30);
     const inflight = schedInflightRef.current;
-    if (inflight && inflight.from === from) return inflight.promise;
+    if (inflight && inflight.from === from && inflight.to === to) return inflight.promise;
     const reqId = ++schedReqRef.current;
-    const promise = API.schedules.list({ from, to: addDaysISO(todayStr, 30) })
+    const promise = API.schedules.list({ from, to })
       .then(r => {
         if (reqId !== schedReqRef.current) return; // 已作废（期间发生过勾选写入/更新的请求）
+        schedRangeRef.current = { from, to };     // 记录已覆盖的日期范围，供「今日聚焦」补拉判断
         const list = r?.schedules || [];
         const writes = schedWritesRef.current;
         if (!writes || writes.size === 0) { setSched(list); return; }
@@ -582,13 +586,38 @@ export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, o
       // 读取失败（移动端网络抖动 / 8s 超时 / 非 JSON 兜底）：保留上一份数据，不清空已展示内容，
       // 修复「数据出现一会又消失」——只有成功响应才覆盖 sched
       .catch(() => {});
-    schedInflightRef.current = { from, promise };
+    schedInflightRef.current = { from, to, promise };
     promise.then(() => {
       if (schedInflightRef.current && schedInflightRef.current.promise === promise) schedInflightRef.current = null;
     });
     return promise;
   }, [weekOffset, viewWeekStartStr, weekStartStr, todayStr, persistSchedWrites]);
   useEffect(() => { loadSched(); }, [loadSched, syncSignal]);
+
+  /* ===== 今日聚焦跨出了已加载范围时，只补拉当天 =====
+   * 症状：11.28 在「今日计划」有事项，主页今日聚焦切到 11.28 却显示「这天还没有安排」。
+   * 原因：列表只拉 [本周一, 今天+30]，往前翻到上周/上个月时那天根本没被请求过，
+   *      与加载速度无关。这里按单日补拉并合并，避免每次翻页都全量重拉。 */
+  useEffect(() => {
+    const r = schedRangeRef.current;
+    if (!r) return;
+    if (viewDayStr >= r.from && viewDayStr <= r.to) return;
+    let cancelled = false;
+    API.schedules.list({ from: viewDayStr, to: viewDayStr })
+      .then(res => {
+        if (cancelled) return;
+        const list = res?.schedules || [];
+        setSched(prev => {
+          const map = new Map((prev || []).map(x => [rowKey(x), x]));
+          // 先清掉该日期的旧行（可能来自很旧的快照），再并入服务端结果
+          for (const [k, v] of [...map]) if (v.date === viewDayStr) map.delete(k);
+          list.forEach(x => map.set(rowKey(x), x));
+          return [...map.values()];
+        });
+      })
+      .catch(() => { /* 失败保留现状，下次切日再试 */ });
+    return () => { cancelled = true; };
+  }, [viewDayStr]);
 
   /* ===== 精力习惯（周打卡矩阵）：声明须在下方 store.subscribe effect 之前（其依赖本行的 refreshEnergy） ===== */
   const { realHabits, loading: energyLoading, refresh: refreshEnergy, error: energyErr } = useEnergyHabits();

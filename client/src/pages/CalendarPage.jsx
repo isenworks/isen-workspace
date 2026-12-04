@@ -124,15 +124,15 @@ function computeInitialWeekTasks(weekStartISO, weekEndISO, remoteSchedules = [])
   const seed = WEEK_SEED.filter(t => !isWeekSeedDeletedLocally(t.id));
   const fromSchedules = remoteSchedules
     .filter(s => {
-      const sd = s.start_date || s.schedule_date || s.date;
-      const ed = s.end_date || sd;
+      const sd = s._repeat_occurrence ? s.date : (s.start_date || s.schedule_date || s.date);
+      const ed = s._repeat_occurrence ? sd : (s.end_date || sd);
       if (!sd) return false;
       return sd <= weekEndISO && ed >= weekStartISO;
     })
     .filter(s => s.id == null || !isScheduleDeletedLocally(s.id))
     .map(s => {
       const mod = catToModule(Number(s.category));
-      const sd = s.start_date || s.date;
+      const sd = s._repeat_occurrence ? s.date : (s.start_date || s.schedule_date || s.date);
       return {
         id: s.id,
         __origin: 'api',
@@ -144,7 +144,7 @@ function computeInitialWeekTasks(weekStartISO, weekEndISO, remoteSchedules = [])
         is_goal: !!s.is_goal,
         is_failed: !!s.is_failed,
         start_date: sd,
-        end_date: s.end_date || null,
+        end_date: s._repeat_occurrence ? null : (s.end_date || null),
         schedule_date: sd,
         date: sd,
         note: s.note || '',
@@ -158,10 +158,10 @@ function computeInitialWeekTasks(weekStartISO, weekEndISO, remoteSchedules = [])
         srcTagTextColor: mod.color,
       };
     });
-  // 去重：同 id 以 seed 优先（一般 seed 为 w1..w5 不会和数字 id 冲突）
+  // 去重：同 id + 同日期才视为同一条（重复事项一周内可能有多个实例，不能按 id 合并）
   const seenIds = new Set();
   return [...seed, ...fromSchedules].filter(t => {
-    const k = String(t.id);
+    const k = `${t.id}|${t.date || ''}`;
     if (seenIds.has(k)) return false;
     seenIds.add(k);
     return true;
@@ -733,10 +733,14 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
         const remoteSchedules = remote?.schedules || [];
         const mapped = remoteSchedules.map(s => {
           const mod = catToModule(s.category);
+          // 重复事项的单次实例：后端返回 date=实例日期、start_date=序列锚点。
+          // 日历/主线一律按「实例日期」定位，否则所有实例都会叠在锚点那一天
+          const occ = !!s._repeat_occurrence;
+          const sd = occ ? s.date : (s.start_date || s.schedule_date || s.date);
           return {
             id: s.id,
             __origin: 'api',
-            date: s.start_date || s.schedule_date || s.date,
+            date: sd,
             title: s.title,
             category: s.category,
             moduleKey: mod.key,
@@ -749,8 +753,8 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
             end_time: s.end_time,
             duration_min: s.duration_min,
             note: s.note || '',
-            end_date: s.end_date || null,
-            start_date: s.start_date || s.date,
+            end_date: occ ? null : (s.end_date || null),
+            start_date: sd,
           };
         });
         // 从 apiSchedules 里剔除本地 tombstone 记录（防止日历右栏/月历再显示"已删"事项）
@@ -770,7 +774,7 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
             const mockTitles = new Set(MOCK_EVENTS_RAW.map(e => normTitle(e.title || '')));
             const toInject = mapped
               .filter(s => {
-                const sd = s.start_date || s.date;
+                const sd = s.date || s.start_date;
                 if (!sd) return true;
                 return sd >= monthS && sd <= monthE;
               })
@@ -862,8 +866,10 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
     function buildProxyTask(s) {
       const cat = Number(s.category);
       const mod = catToModule(cat);
-      const start_date = (s.start_date || s.schedule_date || s.date) || null;
-      const end_date = s.end_date || null;
+      // 同 mapped：重复事项实例按实例日期定位，锚点仅代表原始序列起始日
+      const occ = !!s._repeat_occurrence;
+      const start_date = (occ ? s.date : (s.start_date || s.schedule_date || s.date)) || null;
+      const end_date = occ ? null : (s.end_date || null);
       return {
         id: Number(s.id),
         __origin: 'api',
@@ -939,7 +945,7 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
           const mapped = {
             id: msg.schedule.id,
             __origin: 'api',
-            date: msg.schedule.start_date || msg.schedule.date,
+            date: msg.schedule._repeat_occurrence ? msg.schedule.date : (msg.schedule.start_date || msg.schedule.date),
             title: msg.schedule.title,
             category: msg.schedule.category,
             moduleKey: mod.key,
@@ -950,8 +956,8 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
             end_time: msg.schedule.end_time,
             duration_min: msg.schedule.duration_min,
             note: msg.schedule.note || '',
-            start_date: msg.schedule.start_date || msg.schedule.date,
-            end_date: msg.schedule.end_date || null,
+            start_date: msg.schedule._repeat_occurrence ? msg.schedule.date : (msg.schedule.start_date || msg.schedule.date),
+            end_date: msg.schedule._repeat_occurrence ? null : (msg.schedule.end_date || null),
           };
           if (idx < 0) return [...prev, mapped];
           const copy = [...prev];

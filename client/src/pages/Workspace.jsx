@@ -445,7 +445,7 @@ export default function Workspace({ user: propUser }) {
       // 移到明天：同一条记录顺延一天（只对单次事项开放，重复事项在菜单层已隐藏）
       const tomorrow = addDaysISO(task?.date || selectedDate, 1);
       try {
-        await API.schedules.update(id, { date: tomorrow, is_failed: 0 });
+        await API.schedules.update(id, { date: tomorrow, start_date: tomorrow, is_failed: 0 });
         store.broadcast({ type: 'reload' });
         refresh();
         toast.success('已移到明天');

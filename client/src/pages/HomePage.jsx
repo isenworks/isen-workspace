@@ -1216,10 +1216,10 @@ export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, o
     const id = s?.id;
     if (id == null) return;
     const tomorrow = nextDayOf(s);
-    const next = { ...s, date: tomorrow, is_failed: 0 };
+    const next = { ...s, date: tomorrow, start_date: tomorrow, is_failed: 0 };
     setSched(prev => (prev || []).map(x => String(x.id) === String(id) ? next : x));
     try {
-      const r = await API.schedules.update(id, { date: tomorrow, is_failed: 0 });
+      const r = await API.schedules.update(id, { date: tomorrow, start_date: tomorrow, is_failed: 0 });
       const saved = { ...next, ...(r?.schedule || {}) };
       store.broadcast({ type: 'schedule_saved', schedule: saved, action: 'update', category: saved.category });
       toast.success('已移到明天');

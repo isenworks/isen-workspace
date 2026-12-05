@@ -118,6 +118,21 @@ export async function handleSchedulesUpdate(env, body) {
     const dateCheck = validateDate(body.date);
     if (!dateCheck.valid) return json({ error: dateCheck.error }, 400);
     body.date = dateCheck.value;
+    // 单日事项改期（右键"移到明天"等只传 date）：start_date 一并顺移。
+    // 否则 start_date 停留在旧日期，日历格子按 start_date 画在旧的一天，
+    // 今日计划/时间线按 date 显示 → 同一事项两处日期不一致（"11.28 有计划但日历没有"）。
+    if (body.start_date === undefined) {
+      const cur = await dbFirst(env.DB, `SELECT * FROM ethan_schedules WHERE id=? AND user_id=?`, [id, uid(env)]);
+      const isRepeat = cur && REPEAT_RULES.includes(cur.repeat_rule);
+      if (cur && !isRepeat) {
+        const oldStart = cur.start_date || cur.date;
+        const singleDay = !cur.end_date || cur.end_date === oldStart;
+        if (singleDay) {
+          body.start_date = body.date;
+          if (cur.end_date) body.end_date = body.date;
+        }
+      }
+    }
   }
   const sets = [];
   const params = [];

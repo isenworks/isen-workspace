@@ -119,20 +119,30 @@ function overlapsWeek(t, weekStartISO, weekEndISO) {
   if (!sd) return true; // 无日期的默认算在本周
   return sd <= weekEndISO && ed >= weekStartISO;
 }
+/* 统一解析一条 ethan_schedules 记录的「日历定位日期」：
+   · 重复事项实例 → 实例日期 date（否则所有实例叠在锚点）
+   · 多日事项（end_date ≠ start_date）→ start_date，保留 endDate 用于区间铺开
+   · 单日事项 → date（历史"移到明天"只改 date、start_date 停在旧日期） */
+function resolveScheduleSpan(s) {
+  const occ = !!s._repeat_occurrence;
+  const startRaw = s.start_date || s.schedule_date || s.date;
+  const multiDay = !occ && !!s.end_date && s.end_date !== startRaw;
+  const sd = occ ? s.date : (multiDay ? startRaw : (s.date || startRaw));
+  return { sd, endDate: multiDay ? s.end_date : null };
+}
 /* 初始化 weekTasks：先过滤本地已删的 WEEK_SEED，再追加 ethan_schedules 本周内的真实记录（全分类） */
 function computeInitialWeekTasks(weekStartISO, weekEndISO, remoteSchedules = []) {
   const seed = WEEK_SEED.filter(t => !isWeekSeedDeletedLocally(t.id));
   const fromSchedules = remoteSchedules
     .filter(s => {
-      const sd = s._repeat_occurrence ? s.date : (s.start_date || s.schedule_date || s.date);
-      const ed = s._repeat_occurrence ? sd : (s.end_date || sd);
+      const { sd, endDate } = resolveScheduleSpan(s);
       if (!sd) return false;
-      return sd <= weekEndISO && ed >= weekStartISO;
+      return sd <= weekEndISO && (endDate || sd) >= weekStartISO;
     })
     .filter(s => s.id == null || !isScheduleDeletedLocally(s.id))
     .map(s => {
       const mod = catToModule(Number(s.category));
-      const sd = s._repeat_occurrence ? s.date : (s.start_date || s.schedule_date || s.date);
+      const { sd, endDate } = resolveScheduleSpan(s);
       return {
         id: s.id,
         __origin: 'api',
@@ -144,7 +154,7 @@ function computeInitialWeekTasks(weekStartISO, weekEndISO, remoteSchedules = [])
         is_goal: !!s.is_goal,
         is_failed: !!s.is_failed,
         start_date: sd,
-        end_date: s._repeat_occurrence ? null : (s.end_date || null),
+        end_date: endDate,
         schedule_date: sd,
         date: sd,
         note: s.note || '',
@@ -734,9 +744,10 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
         const mapped = remoteSchedules.map(s => {
           const mod = catToModule(s.category);
           // 重复事项的单次实例：后端返回 date=实例日期、start_date=序列锚点。
-          // 日历/主线一律按「实例日期」定位，否则所有实例都会叠在锚点那一天
-          const occ = !!s._repeat_occurrence;
-          const sd = occ ? s.date : (s.start_date || s.schedule_date || s.date);
+          // 日历/主线一律按「实例日期」定位，否则所有实例都会叠在锚点那一天。
+          // 单日事项以 date 为准：历史"移到明天"只改 date、start_date 停在旧日期，
+          // 若优先取 start_date，日历会画在旧的一天（今日计划/时间线按 date 显示）。
+          const { sd, endDate } = resolveScheduleSpan(s);
           return {
             id: s.id,
             __origin: 'api',
@@ -753,7 +764,7 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
             end_time: s.end_time,
             duration_min: s.duration_min,
             note: s.note || '',
-            end_date: occ ? null : (s.end_date || null),
+            end_date: endDate,
             start_date: sd,
           };
         });
@@ -867,9 +878,7 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
       const cat = Number(s.category);
       const mod = catToModule(cat);
       // 同 mapped：重复事项实例按实例日期定位，锚点仅代表原始序列起始日
-      const occ = !!s._repeat_occurrence;
-      const start_date = (occ ? s.date : (s.start_date || s.schedule_date || s.date)) || null;
-      const end_date = occ ? null : (s.end_date || null);
+      const { sd: start_date, endDate: end_date } = resolveScheduleSpan(s);
       return {
         id: Number(s.id),
         __origin: 'api',
@@ -942,10 +951,11 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
         setApiSchedules(prev => {
           const idx = prev.findIndex(s => String(s.id) === String(msg.schedule.id));
           const mod = catToModule(Number(msg.schedule.category));
+          const { sd, endDate } = resolveScheduleSpan(msg.schedule);
           const mapped = {
             id: msg.schedule.id,
             __origin: 'api',
-            date: msg.schedule._repeat_occurrence ? msg.schedule.date : (msg.schedule.start_date || msg.schedule.date),
+            date: sd,
             title: msg.schedule.title,
             category: msg.schedule.category,
             moduleKey: mod.key,
@@ -956,8 +966,8 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
             end_time: msg.schedule.end_time,
             duration_min: msg.schedule.duration_min,
             note: msg.schedule.note || '',
-            start_date: msg.schedule._repeat_occurrence ? msg.schedule.date : (msg.schedule.start_date || msg.schedule.date),
-            end_date: msg.schedule._repeat_occurrence ? null : (msg.schedule.end_date || null),
+            start_date: sd,
+            end_date: endDate,
           };
           if (idx < 0) return [...prev, mapped];
           const copy = [...prev];
@@ -1429,7 +1439,7 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
       if (!isReal) { toast.error('该事项不支持改期'); return; }
       const tomorrow = addDaysISO(ev.date || date, 1);
       try {
-        const r = await API.schedules.update(ev.id, { date: tomorrow, is_failed: 0 });
+        const r = await API.schedules.update(ev.id, { date: tomorrow, start_date: tomorrow, is_failed: 0 });
         const saved = r?.schedule;
         if (saved) store.broadcast({ type: 'schedule_saved', schedule: saved, action: 'update', category: saved.category });
         else store.broadcast({ type: 'reload' });
@@ -1523,10 +1533,13 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
     // 多日事项：范围与当月有交集即纳入（开始日在上月、截止日跨进本月也要显示在日历上）
     const mStart = `${prefix}-01`;
     const mEnd = `${prefix}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`;
+    // 起止取 start_date/date/end_date 并集：历史行存在 start_date≠date 的脏数据，
+    // 只看 date 会把「date 在本月、start_date 在上月」的事项误过滤掉
     const apiRaw = apiSchedules.filter(e => {
       if (!e.date || e.is_goal) return false;
-      const end = e.end_date || e.date;
-      return e.date <= mEnd && end >= mStart;
+      const dates = [e.start_date, e.date, e.end_date].filter(Boolean).sort();
+      if (!dates.length) return false;
+      return dates[0] <= mEnd && dates[dates.length - 1] >= mStart;
     });
     // 种子化完成后：只用 API 数据（用户删除 API 事件后不会被 MOCK fallback 复活）
     const mockRaw = seedDone ? [] : MOCK_EVENTS_RAW.filter(e => e.date && e.date.startsWith(prefix));
@@ -1552,8 +1565,16 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
   const detailDateObj = dayDetail?.date ? fromISODate(dayDetail.date) : null;
   const detailEvents = useMemo(() => {
     if (!dayDetail?.date) return [];
-    const apiRaw = apiSchedules.filter(e => e.date === dayDetail.date && !e.is_goal);
-    const mockRaw = seedDone ? [] : MOCK_EVENTS_RAW.filter(e => e.date === dayDetail.date);
+    const d = dayDetail.date;
+    // 当天命中：锚点日期一致，或 start_date/end_date 区间覆盖当天（多日事项/脏数据都能命中）
+    const hit = e => {
+      if (e.is_goal) return false;
+      if (e.date === d) return true;
+      const dates = [e.start_date, e.date, e.end_date].filter(Boolean).sort();
+      return dates.length > 0 && dates[0] <= d && dates[dates.length - 1] >= d;
+    };
+    const apiRaw = apiSchedules.filter(hit);
+    const mockRaw = seedDone ? [] : MOCK_EVENTS_RAW.filter(hit);
     return buildEventsWithTaskLink(dedupeMockVsApi(mockRaw, apiRaw), allTasks);
   }, [dayDetail?.date, allTasks, apiSchedules, seedDone]);
 

@@ -80,14 +80,18 @@ export default function MonthCalendarGrid({
   const eventsByDate = useMemo(() => {
     const m = {};
     // 多日事项范围铺开：[start_date, end_date] 覆盖的每一天都显示同一事件（同一引用，
-    // 勾选/完成态两格天然同步）；范围裁剪到当前网格，防跨月长循环
+    // 勾选/完成态两格天然同步）；范围裁剪到当前网格，防跨月长循环。
+    // 起止取 start_date/date/schedule_date/end_date 的并集：历史数据里存在
+    // start_date 与 date 不一致（拖拽/编辑后残留）的行，若只看 start_date，
+    // 「今日计划里有、日历格子没有」——这里按并集兜底，date 当天一定会被画出来。
     const first = grid[0]?.date;
     const last = grid[grid.length - 1]?.date;
     if (!first || !last) return m;
     for (const ev of events) {
-      const start = ev.start_date || ev.date || ev.schedule_date;
-      if (!start) continue;
-      const end = ev.end_date || start;
+      const all = [ev.start_date, ev.date, ev.schedule_date, ev.end_date].filter(Boolean).sort();
+      if (!all.length) continue;
+      const start = all[0];
+      const end = all[all.length - 1];
       const s = start < first ? first : start;
       const e = end > last ? last : end;
       if (s > e) continue;

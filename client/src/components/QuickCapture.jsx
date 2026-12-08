@@ -879,6 +879,23 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
     return li;
   }
 
+  // 文档顺序上的上一个块（行首退格的合并目标）：
+  // 若上一兄弟末尾嵌套了列表，其最后一个子项才是视觉/文档顺序上的「上一行」
+  function prevBlockOf(li) {
+    let prev = li.previousElementSibling;
+    if (!prev) {
+      const parentLi = li.parentElement?.parentElement;
+      return parentLi?.tagName === 'LI' ? parentLi : null;
+    }
+    for (;;) {
+      const lists = [...prev.children].filter(el => el.tagName === 'UL' || el.tagName === 'OL');
+      const lastList = lists[lists.length - 1];
+      if (lastList && lastList.lastElementChild) { prev = lastList.lastElementChild; continue; }
+      break;
+    }
+    return prev;
+  }
+
   // 列表项开头的 <br>（图片后回车最容易产生）会把首行占成空行：
   // 序号留在上一行、文字掉到下一行。首次输入时清掉，正文回到与序号同一行。
   function normalizeListItems() {
@@ -1571,8 +1588,8 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
           sel.addRange(r);
         }
         touch();
+        return; // 只吞掉「空行退格」；非空行继续走下方复选行首退格逻辑
       }
-      return;
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -1661,16 +1678,16 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
       touch();
       return;
     }
-    // 复选列表内退格：拦截浏览器默认行为。圆点是 contenteditable=false 的独立元素
-    // （CSS user-modify: read-only），空复选行按退格浏览器不会删它 → 表现为「点删除没反应」。
-    // 光标落在圆点之后的行首时，把该行「退出列表」成普通行：复选框就地消失，文本保留。
-    // 该行是列表首项 → 整个列表外壳被普通行顶替；位于列表中部 → 拆成前后两段仍连续
+    // 复选列表行首退格：圆点是 contenteditable=false 的独立元素（CSS user-modify: read-only），
+    // 浏览器默认不会删它 → 表现为「点删除没反应」。这里接管：
+    //   · 文档顺序上有上一行 → 删掉本行复选框，文字并入上一行行尾（飞书/Notion 同款）
+    //   · 本行是列表首项 → 去掉复选框，保留为普通行
     if (e.key === 'Backspace' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const sel = window.getSelection();
       if (!sel?.anchorNode) return;
       const node = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
-      const li = node?.closest?.('ul.qc-checklist > li');
-      const box = li?.querySelector(':scope > .qc-box');
+      const li = node?.closest?.('li');
+      const box = li?.querySelector?.(':scope > .qc-box');
       if (!box) return;
       // 只在「行首」接管：圆点之后到光标之间没有字符时才算行首，否则交给浏览器正常删字
       let atLineStart = false;
@@ -1693,6 +1710,32 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
           sel.removeAllRanges();
           sel.addRange(r);
         }
+        touch();
+        return;
+      }
+      // 本行含子列表时不做合并（避免把子列表结构弄丢），退回下面的普通行转换
+      const prev = li.querySelector(':scope > ul, :scope > ol') ? null : prevBlockOf(li);
+      if (prev && prev !== li) {
+        // 删掉本行复选框，文字并到上一行行尾，光标停在拼接处
+        const clone = li.cloneNode(true);
+        clone.querySelectorAll('.qc-box').forEach(x => x.remove());
+        const holder = document.createElement('div');
+        holder.innerHTML = clone.innerHTML.trim();
+        const frag = document.createDocumentFragment();
+        while (holder.firstChild) frag.appendChild(holder.firstChild);
+        const first = frag.firstChild;
+        li.remove();
+        if (first) prev.appendChild(frag);
+        if (!ul.children.length) {
+          const div = document.createElement('div');
+          div.innerHTML = '<br>';
+          ul.replaceWith(div);
+        }
+        const r = document.createRange();
+        if (first) { r.setStartBefore(first); r.collapse(true); }
+        else { r.selectNodeContents(prev); r.collapse(false); }
+        sel.removeAllRanges();
+        sel.addRange(r);
         touch();
         return;
       }

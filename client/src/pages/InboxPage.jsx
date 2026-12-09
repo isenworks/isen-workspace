@@ -84,7 +84,7 @@ function inlineToMd(node) {
     if (tag === 'STRONG' || tag === 'B') out += `**${inner}**`;
     else if (tag === 'EM' || tag === 'I') out += `*${inner}*`;
     else if (tag === 'CODE') out += `\`${inner}\``;
-    else if (tag === 'DEL' || tag === 'S') out += `~~${inner}~~`;
+    else if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') out += `~~${inner}~~`;
     else if (tag === 'A') {
       const href = n.getAttribute('href') || '';
       out += href ? `[${inner}](${href})` : inner;

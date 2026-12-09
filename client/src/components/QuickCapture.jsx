@@ -1869,6 +1869,7 @@ export default function QuickCapture({ onSaved, onUpdated, onManageTags, autoFoc
       <div className="w-px h-4 bg-ink-200 mx-1" />
       <ToolbarBtn title="加粗 (Ctrl+B)" onClick={() => exec('bold')}><span className="font-bold">B</span></ToolbarBtn>
       <ToolbarBtn title="斜体 (Ctrl+I)" onClick={() => exec('italic')}><span className="italic">I</span></ToolbarBtn>
+      <ToolbarBtn title="删除线" onClick={() => exec('strikeThrough')}><span className="line-through">S</span></ToolbarBtn>
       <div className="w-px h-4 bg-ink-200 mx-1" />
       <ToolbarBtn title="无序列表" active={listMode === 'ul'} onClick={() => applyListType('ul')}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="3.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>

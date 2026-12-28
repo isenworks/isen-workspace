@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { THEMES, getAllThemes, getThemeKey, applyTheme, addCustomTheme, updateCustomTheme, deleteCustomTheme, saveThemeOrder, isValidHex } from '../utils/theme.js';
 import { MODULE_COLORS, getModuleColors, saveModuleColor, resetModuleColor, resetAllModuleColors, applyModuleColors, isValidHex as isValidModuleHex } from '../utils/moduleTheme.js';
 import { exportFullBackup, parseBackupFile, restoreFullBackup, TABLE_LABELS } from '../utils/backup.js';
+import { loadReminderPrefs, saveReminderPrefs, LEAD_OPTIONS } from '../utils/reminder.js';
 import { IconCheck } from './aiIcons.jsx';
 
 const ADMIN_EMAIL = '1429000825@qq.com';
@@ -163,6 +164,10 @@ export default function SettingsModal({ open, onClose, user: propUser }) {
       <circle cx="8.5" cy="7.5" r="0.5" /><circle cx="6.5" cy="12.5" r="0.5" />
       <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
     </>) },
+    { key: 'reminder', label: '提醒', icon: navIcon(<>
+      <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 01-3.46 0" />
+    </>) },
     ...(isAdmin ? [
       { key: 'admin', label: '邀请与用户', icon: navIcon(<>
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
@@ -272,6 +277,8 @@ export default function SettingsModal({ open, onClose, user: propUser }) {
             <div className="set-content">
               {tab === 'appearance' ? (
                 <AppearanceTab themeKey={themeKey} onSelect={(k) => { applyTheme(k); setThemeKey(k); }} />
+              ) : tab === 'reminder' ? (
+                <ReminderTab />
               ) : tab === 'admin' ? (
                 <AdminTab
                   invites={invites}
@@ -1682,5 +1689,211 @@ function RestoreSection() {
         </div>
       )}
     </div>
+  );
+}
+
+/* ============ 提醒（通知）设置 ============
+ * 产品范围：只提醒「带开始时间的事项」与「生日/重要节日」两类
+ * 触达：页内铃铛（必达）+ 浏览器系统通知（需授权，关闭浏览器无效） */
+function ReminderTab() {
+  const [prefs, setPrefs] = useState(loadReminderPrefs);
+  const [perm, setPerm] = useState(() => {
+    try { return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission; }
+    catch { return 'unsupported'; }
+  });
+  const [asking, setAsking] = useState(false);
+
+  const update = (patch) => setPrefs(saveReminderPrefs(patch));
+
+  const askPermission = async () => {
+    if (typeof Notification === 'undefined') return;
+    setAsking(true);
+    try {
+      const r = await Notification.requestPermission();
+      setPerm(r);
+      if (r === 'granted') update({ systemOn: true });
+    } catch { /* ignore */ }
+    finally { setAsking(false); }
+  };
+
+  const card = {
+    border: '1px solid var(--ink-100)', borderRadius: '12px', padding: '16px',
+    background: 'var(--surface-card)', display: 'flex', flexDirection: 'column', gap: '14px',
+  };
+  const sectionTitle = { fontSize: '14px', fontWeight: 700, color: 'var(--text-1)' };
+  const timeInput = {
+    padding: '7px 10px', borderRadius: '8px', border: '1px solid var(--ink-100)',
+    background: 'var(--surface-card)', color: 'var(--text-1)', fontSize: '12.5px', outline: 'none',
+  };
+
+  const granted = perm === 'granted';
+  const denied = perm === 'denied';
+  const unsupported = perm === 'unsupported';
+  const off = !prefs.enabled;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div style={card}>
+        <SetRow
+          title="提醒"
+          desc="只提醒两类：有开始时间的事项、生日与重要节日；其余事项不打扰。"
+        >
+          <SetSwitch checked={prefs.enabled} onChange={v => update({ enabled: v })} />
+        </SetRow>
+      </div>
+
+      <div style={{ ...card, opacity: off ? 0.55 : 1 }}>
+        <div style={sectionTitle}>提醒内容</div>
+
+        <SetRow
+          title="事项开始前提醒"
+          desc="带开始时间的日程；重复事项只提醒当天这一次"
+          disabled={off}
+        >
+          <SetSwitch
+            checked={prefs.scheduleOn}
+            disabled={off}
+            onChange={v => update({ scheduleOn: v })}
+          />
+        </SetRow>
+
+        <div>
+          <div style={{ fontSize: '11.5px', color: 'var(--text-3)', marginBottom: '6px' }}>提前量</div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            {LEAD_OPTIONS.map(m => {
+              const on = prefs.leadMin === m;
+              const locked = off || !prefs.scheduleOn;
+              return (
+                <button
+                  key={m}
+                  disabled={locked}
+                  onClick={() => update({ leadMin: m })}
+                  style={{
+                    flex: 1, padding: '7px 0', borderRadius: '8px',
+                    border: on ? 'none' : '1px solid var(--ink-100)',
+                    background: on ? 'var(--s-main)' : 'var(--surface-card)',
+                    color: on ? 'var(--surface-card)' : 'var(--text-2)',
+                    fontSize: '12px', fontWeight: 600,
+                    cursor: locked ? 'not-allowed' : 'pointer',
+                  }}
+                >{m} 分钟</button>
+              );
+            })}
+          </div>
+        </div>
+
+        <SetRow
+          title="生日与重要节日"
+          desc="当天 09:00 提醒；农历生日、农历节日自动换算"
+          disabled={off}
+        >
+          <SetSwitch
+            checked={prefs.birthdayOn}
+            disabled={off}
+            onChange={v => update({ birthdayOn: v })}
+          />
+        </SetRow>
+      </div>
+
+      <div style={{ ...card, opacity: off ? 0.55 : 1 }}>
+        <div style={sectionTitle}>浏览器系统通知</div>
+        <SetRow
+          title={
+            granted ? '系统通知已授权'
+              : unsupported ? '当前浏览器不支持'
+                : denied ? '通知权限被拒绝'
+                  : '尚未授权'
+          }
+          desc={
+            granted ? '工作台在后台标签页时会弹出系统通知'
+              : denied ? '请在地址栏左侧的站点设置里把「通知」改为允许，再回到这里'
+                : unsupported ? '当前浏览器不支持系统通知，页内铃铛仍可正常使用'
+                  : '授权后，工作台在后台标签页也能收到提醒'
+          }
+        >
+          <SetSwitch
+            checked={granted && prefs.systemOn}
+            disabled={!granted || off}
+            onChange={v => update({ systemOn: v })}
+          />
+        </SetRow>
+        {!granted && !unsupported && !denied && (
+          <button
+            onClick={askPermission}
+            disabled={asking || off}
+            style={{
+              padding: '9px 0', borderRadius: '9px', border: 'none',
+              background: asking || off ? 'var(--ink-disabled)' : 'var(--s-main)',
+              color: 'var(--surface-card)', fontSize: '12.5px', fontWeight: 600,
+              cursor: asking || off ? 'not-allowed' : 'pointer',
+            }}
+          >{asking ? '请求中…' : '开启浏览器通知'}</button>
+        )}
+      </div>
+
+      <div style={{ ...card, opacity: off ? 0.55 : 1 }}>
+        <div style={sectionTitle}>免打扰</div>
+        <div style={{ fontSize: '11.5px', color: 'var(--text-3)', lineHeight: 1.6 }}>
+          此时段只把提醒收进铃铛，不弹系统通知与页内提示。
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <input
+            type="time" value={prefs.quietStart} disabled={off}
+            onChange={e => update({ quietStart: e.target.value })} style={timeInput}
+          />
+          <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>至</span>
+          <input
+            type="time" value={prefs.quietEnd} disabled={off}
+            onChange={e => update({ quietEnd: e.target.value })} style={timeInput}
+          />
+        </div>
+      </div>
+
+      <div style={{ fontSize: '11px', color: 'var(--text-3)', lineHeight: 1.7 }}>
+        提醒依赖浏览器运行：关闭浏览器后不会触发；重新打开工作台时，今天已到点的提醒会补进铃铛。
+      </div>
+    </div>
+  );
+}
+
+function SetRow({ title, desc, children, disabled }) {
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      gap: '16px', opacity: disabled ? 0.55 : 1,
+    }}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-1)' }}>{title}</div>
+        {desc && (
+          <div style={{ fontSize: '11.5px', color: 'var(--text-3)', lineHeight: 1.6, marginTop: '3px' }}>{desc}</div>
+        )}
+      </div>
+      <div style={{ flexShrink: 0 }}>{children}</div>
+    </div>
+  );
+}
+
+function SetSwitch({ checked, disabled, onChange }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={!!checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      style={{
+        position: 'relative', width: '44px', height: '26px', borderRadius: '999px',
+        border: 'none', padding: 0, flexShrink: 0,
+        background: checked ? 'var(--s-main)' : 'var(--ink-100)',
+        opacity: disabled ? 0.5 : 1,
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        transition: 'background .12s',
+      }}
+    >
+      <span style={{
+        position: 'absolute', top: '3px', left: checked ? '21px' : '3px',
+        width: '20px', height: '20px', borderRadius: '50%', background: 'var(--surface-card)',
+        boxShadow: '0 1px 3px rgba(0,0,0,.2)', transition: 'left .12s',
+      }} />
+    </button>
   );
 }

@@ -9,6 +9,7 @@ import Modal from '../components/Modal.jsx';
 import { formatChineseDate, today as getToday, toISODate, addDaysISO, startOfWeek, endOfWeek } from '../utils/date.js';
 import { catToModule } from '../utils/categoryMapping.js';
 import { CATEGORY_COLORS } from '../utils/uiConstants.js';
+import { MAJOR_FESTIVALS } from '../utils/festivals.js';
 import { CategoryIcon } from '../components/annual/ui.jsx';
 import lunarLib from '../vendor/lunar.js';
 import { lunarMonthDayOf, nextLunarDate } from '../utils/lunarBirthday.js';
@@ -199,8 +200,7 @@ function signatureFontClass(s) {
   return 'text-[14.5px] max-sm:text-[11px]';
 }
 
-/* 重要节日白名单：lunar 库 getFestivals 会带出全民国防教育日这类小众纪念日，首页只展示大众节日 */
-const MAJOR_FESTIVALS = new Set(['元旦', '除夕', '春节', '元宵节', '情人节', '妇女节', '植树节', '清明节', '劳动节', '青年节', '母亲节', '儿童节', '父亲节', '端午节', '建党节', '建军节', '七夕节', '教师节', '中秋节', '国庆节', '重阳节', '万圣节', '感恩节', '圣诞节']);
+/* 重要节日白名单统一在 utils/festivals.js（首页「即将到来」与提醒中心共用） */
 
 /* 卡片头统一由 components/CardHead.jsx 提供（首页 4 张卡与「关系」卡共用） */
 

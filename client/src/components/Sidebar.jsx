@@ -9,6 +9,7 @@ import AvatarCropModal from './AvatarCropModal.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import { CategoryIcon } from './annual/ui.jsx';
 import { useLongPress } from './useLongPress.js';
+import ReminderCenter from './ReminderCenter.jsx';
 
 const ICONS = {
   home:    (<svg fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>),
@@ -631,8 +632,13 @@ export default function Sidebar({ user, onLogout, onSettingsClick, onShortcutsCl
 
         <div className="hairline mx-2 my-3"></div>
 
-        {/* 底部工具栏：工具组（回收站/设置/快捷键）｜系统组（同步/退出登录）· 纯图标行，无背景容器 */}
+        {/* 底部工具栏：工具组（提醒/回收站/设置/快捷键）｜系统组（同步/退出登录）· 纯图标行，无背景容器 */}
         <div className="sb-status-bar">
+          <ReminderCenter
+            user={user}
+            onOpenPlan={() => onMenuChange?.('plan')}
+            onOpenSettings={() => onSettingsClick?.()}
+          />
           <button
             className={`sb-status-btn ${activeMenu === 'recycle' ? 'on' : ''}`}
             title="回收站"

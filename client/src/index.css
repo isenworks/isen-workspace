@@ -708,16 +708,21 @@ body {
   display: flex; align-items: center; gap: 3px;
 }
 .sb-iconrow { display: flex; align-items: center; gap: 4px; padding: 0 2px; }
+/* 用户信息两行：日期行（右侧对齐折叠按钮）/ 问候行（右侧对齐「个人·工作」切换） */
+.sb-user-lines { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sb-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sb-line .sb-date,
+.sb-line .sb-greet { flex: 1; min-width: 0; margin-top: 0; }
+.sb-line-greet { min-height: 22px; }
 /* 工作模式切换：两段式，常驻可见；选中段白底浮起，未选中透明 */
-.sb-mode-row { display: flex; align-items: center; gap: 8px; padding: 0 2px; margin-top: 8px; }
 .sb-mode-switch {
-  display: inline-flex; gap: 2px; padding: 2px;
-  background: rgba(120,120,128,0.10); border-radius: 8px;
+  display: inline-flex; gap: 2px; padding: 2px; flex-shrink: 0;
+  background: rgba(120,120,128,0.10); border-radius: 7px;
 }
 .sb-mode-switch button {
-  min-width: 44px; padding: 4px 10px; border: none; border-radius: 6px;
+  min-width: 36px; padding: 2px 7px; border: none; border-radius: 5px;
   background: transparent; color: var(--text-3);
-  font-size: 11.5px; font-weight: 500; line-height: 16px;
+  font-size: 11px; font-weight: 500; line-height: 16px;
   cursor: pointer; transition: background .12s, color .12s, box-shadow .12s;
 }
 .sb-mode-switch button:hover { color: var(--text-1); }
@@ -726,11 +731,6 @@ body {
   box-shadow: 0 1px 3px rgba(0,0,0,0.08);
 }
 html.work-mode .sb-mode-switch button.on { color: var(--s-main); }
-.sb-mode-badge {
-  font-size: 10px; font-weight: 600; color: var(--s-main);
-  background: rgba(var(--s-rgb), 0.10);
-  padding: 2px 7px; border-radius: 999px;
-}
 /* 工作模式：首页成长层（精力/知力/能力/工作/关系）整块隐藏，数据保留 */
 html.work-mode .home-growth { display: none !important; }
 .sb-search {
@@ -912,19 +912,30 @@ html.work-mode .home-growth { display: none !important; }
 /* 折叠入口按钮：展开态位于用户行右侧（面板图标），hover 浮出浅灰底（与 ⌄/加号同款交互） */
 .sb-collapse-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; height: 26px; border-radius: 8px;
+  width: 22px; height: 22px; border-radius: 7px;
   background: transparent; color: var(--ink-500, #8e8e93);
   border: none; padding: 0; cursor: pointer; flex-shrink: 0;
   transition: background .15s ease, color .15s ease;
 }
 .sb-collapse-btn:hover { background: rgba(120,120,128,0.14); color: #1c1c1e; }
-.sb-collapse-btn svg { width: 15px; height: 15px; }
+.sb-collapse-btn svg { width: 14px; height: 14px; }
 
 /* 折叠态整体：64px 宽，仅保留头像 + 图标导航 + 底部竖排状态钮 */
 .sidebar-b.collapsed { width: 64px; gap: 12px; }
 /* 用户卡片：仅剩头像，水平居中，去掉搜索行的下边距 */
 .sidebar-b.collapsed .sb-user-card { padding: 12px 10px; }
 .sidebar-b.collapsed .sb-user-row { justify-content: center; margin-bottom: 0; }
+/* 折叠态个人/工作模式图标（头像正下方居中） */
+.sb-mode-icon {
+  display: flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; margin: 8px auto 0; padding: 0;
+  border: none; border-radius: 8px; background: transparent;
+  color: var(--ink-500, #8e8e93); cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.sb-mode-icon:hover { background: rgba(120,120,128,0.12); color: #1c1c1e; }
+.sb-mode-icon svg { width: 15px; height: 15px; }
+html.work-mode .sb-mode-icon { color: var(--s-main); background: rgba(120,120,128,0.10); }
 /* 导航项：隐藏文字标题（sb-nav-label 同时覆盖主/次导航的标题容器，含收集箱计数），
    收起 ⌄/加号按钮与分隔线，图标水平居中；inline style 上有 display:flex 故需 !important */
 .sidebar-b.collapsed .sb-nav-item { justify-content: center; gap: 0; padding: 10px 0; }

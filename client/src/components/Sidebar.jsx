@@ -463,29 +463,67 @@ export default function Sidebar({ user, onLogout, onSettingsClick, onShortcutsCl
             </div>
           )}
           {!collapsed && (
-            <div className="min-w-0 flex-1">
-              <div className="sb-date truncate">{formatChineseDate(now)}</div>
-              <div className="sb-greet truncate">
-                <span>{formatGreeting(now)}</span>
-                <span style={{ marginLeft: '4px' }}>
-                  {now.getHours() < 11 ? '☕️' : now.getHours() < 14 ? '🌞' : now.getHours() < 18 ? '✨' : '🌙'}
-                </span>
+            <div className="min-w-0 flex-1 sb-user-lines">
+              {/* 第一行：日期与「折叠侧栏」按钮对齐 */}
+              <div className="sb-line">
+                <div className="sb-date truncate">{formatChineseDate(now)}</div>
+                <button
+                  type="button"
+                  className="sb-collapse-btn"
+                  aria-label="折叠侧栏"
+                  title="折叠侧栏，给内容区让出更多空间（Ctrl/Cmd+B）"
+                  onClick={() => { setShowAvatarMenu(false); setEditingNav(null); toggleCollapsed(); }}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+                </button>
+              </div>
+              {/* 第二行：问候语与「个人/工作」切换对齐 */}
+              <div className="sb-line sb-line-greet">
+                <div className="sb-greet truncate">
+                  <span>{formatGreeting(now)}</span>
+                  <span style={{ marginLeft: '4px' }}>
+                    {now.getHours() < 11 ? '☕️' : now.getHours() < 14 ? '🌞' : now.getHours() < 18 ? '✨' : '🌙'}
+                  </span>
+                </div>
+                <div className="sb-mode-switch" role="group" aria-label="个人 / 工作模式切换">
+                  <button
+                    type="button"
+                    className={!workOn ? 'on' : ''}
+                    title="个人模式：展示全部模块"
+                    onClick={() => { if (workOn) toggleWork(); }}
+                  >个人</button>
+                  <button
+                    type="button"
+                    className={workOn ? 'on' : ''}
+                    title="工作模式：隐藏个人模块（Alt+Shift+W）"
+                    onClick={() => { if (!workOn) toggleWork(); }}
+                  >工作</button>
+                </div>
               </div>
             </div>
           )}
-          {/* 折叠入口：展开态显示在用户行右侧；折叠态隐藏（点击头像即展开） */}
-          {!collapsed && (
-            <button
-              type="button"
-              className="sb-collapse-btn"
-              aria-label="折叠侧栏"
-              title="折叠侧栏，给内容区让出更多空间（Ctrl/Cmd+B）"
-              onClick={() => { setShowAvatarMenu(false); setEditingNav(null); toggleCollapsed(); }}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
-            </button>
-          )}
         </div>
+        {/* 折叠态：头像下方的个人/工作模式切换图标（展开态在问候行右侧） */}
+        {collapsed && (
+          <button
+            type="button"
+            className="sb-mode-icon"
+            title={workOn ? '工作模式：隐藏个人模块（Alt+Shift+W 切回）' : '个人模式：展示全部模块（Alt+Shift+W 切到工作）'}
+            onClick={toggleWork}
+          >
+            {workOn ? (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="7" width="18" height="13" rx="2" />
+                <path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7" />
+              </svg>
+            )}
+          </button>
+        )}
         {!collapsed && (
           <div className="sb-iconrow">
             {/* 搜索入口：点击/聚焦弹出全局搜索面板（面板内继续输入，Notion 同款）；Ctrl/Cmd+K 全局直达
@@ -500,26 +538,6 @@ export default function Sidebar({ user, onLogout, onSettingsClick, onShortcutsCl
                 onFocus={(e) => { e.target.blur(); onSearchClick?.(); }}
               />
             </div>
-          </div>
-        )}
-        {!collapsed && (
-          <div className="sb-mode-row">
-            {/* 工作模式切换：两段式，状态常驻可见；Alt+Shift+W 快捷切换 */}
-            <div className="sb-mode-switch" role="group" aria-label="工作模式切换">
-              <button
-                type="button"
-                className={!workOn ? 'on' : ''}
-                title="个人模式：展示全部模块"
-                onClick={() => { if (workOn) toggleWork(); }}
-              >个人</button>
-              <button
-                type="button"
-                className={workOn ? 'on' : ''}
-                title="工作模式：隐藏个人模块（Alt+Shift+W）"
-                onClick={() => { if (!workOn) toggleWork(); }}
-              >工作</button>
-            </div>
-            {workOn && <span className="sb-mode-badge">工作模式</span>}
           </div>
         )}
       </div>

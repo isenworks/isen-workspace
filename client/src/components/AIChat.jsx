@@ -125,22 +125,43 @@ const AIChat = forwardRef(function AIChat({
     }
     const systemPrompt = buildSystemPrompt(mode, kbText);
     const msgs = [{ role: 'system', content: systemPrompt }];
-    for (const m of msgsRef.current) {
+    const history = msgsRef.current;
+
+    // 有效工具响应：同一 tool_call_id 只保留最后一条
+    // · 旧版确认卡片与执行结果共用同一个 tool_call_id，直接拼进请求会被接口判为
+    //   「Duplicate value for 'tool_call_id'」→ 整轮请求失败（但事项实际已创建成功）
+    // · 只有真正返回过内容的（done/error/cancelled）才算有效响应
+    const responses = new Map();
+    for (const m of history) {
+      if (m.role !== 'tool' || !m.tool_call_id) continue;
+      if (m.toolStatus === 'pending') continue;
+      if (!m.content && !m.toolResult) continue;
+      responses.set(m.tool_call_id, m);
+    }
+
+    const answered = new Set();
+    for (const m of history) {
       if (m.role === 'user') {
         msgs.push({ role: 'user', content: m.content });
       } else if (m.role === 'assistant') {
         const a = { role: 'assistant', content: m.content || '' };
-        if (m.tool_calls && m.tool_calls.length > 0) {
-          a.tool_calls = m.tool_calls.map(tc => ({
-            id: tc.id || ('call_' + Math.random().toString(36).slice(2)),
+        // 只保留「有响应且未重复」的工具调用，避免孤立 tool_call 或缺响应导致 400
+        const calls = (m.tool_calls || []).filter(tc => tc.id && responses.has(tc.id) && !answered.has(tc.id));
+        if (calls.length > 0) {
+          a.tool_calls = calls.map(tc => ({
+            id: tc.id,
             type: 'function',
             function: { name: tc.name, arguments: JSON.stringify(tc.args || {}) },
           }));
         }
         msgs.push(a);
-      } else if (m.role === 'tool' && m.tool_call_id) {
-        msgs.push({ role: 'tool', tool_call_id: m.tool_call_id, content: m.content || '' });
+        // 工具响应紧跟在对应 assistant 之后，且每个 id 只出现一次
+        for (const tc of calls) {
+          answered.add(tc.id);
+          msgs.push({ role: 'tool', tool_call_id: tc.id, content: responses.get(tc.id)?.content || '' });
+        }
       }
+      // 其它 tool 消息不单独拼入：已在 assistant 分支按 tool_call_id 统一写入
     }
     return msgs;
   }, [mode]);
@@ -509,6 +530,8 @@ const AIChat = forwardRef(function AIChat({
     if (m.role === 'tool') {
       // 批量确认卡：确认/取消后由逐条执行结果（或逐条取消）承载，卡片本身不再展示
       if (Array.isArray(m.toolCalls) && m.toolCalls.length > 0 && m.toolStatus !== 'pending') return null;
+      // 旧版逐条确认卡片（无实际结果内容）不再展示：避免同一条事项出现两个绿色步骤条
+      if (!m.content && (m.toolStatus === 'confirmed' || m.toolStatus === 'cancelled')) return null;
 
       const batch = m.toolStatus === 'pending' && Array.isArray(m.toolCalls) ? m.toolCalls : null;
       const batchNames = batch ? [...new Set(batch.map(t => t.name))] : [];

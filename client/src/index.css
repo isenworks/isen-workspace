@@ -710,17 +710,23 @@ body {
 .sb-iconrow { display: flex; align-items: center; gap: 4px; padding: 0 2px; }
 /* 用户信息两行：日期行（右侧对齐折叠按钮）/ 问候行（右侧对齐「个人·工作」切换） */
 .sb-user-lines { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sb-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sb-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sb-line .sb-date,
 .sb-line .sb-greet { flex: 1; min-width: 0; margin-top: 0; }
 .sb-line-greet { min-height: 22px; }
+/* 问候语必须可收缩：空间不足时省略号截断，绝不压到右侧切换控件上 */
+.sb-line-greet .sb-greet { overflow: hidden; white-space: nowrap; gap: 3px; }
+.sb-line-greet .sb-greet > span:first-child {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sb-line-greet .sb-greet > span:last-child { flex-shrink: 0; }
 /* 工作模式切换：两段式，常驻可见；选中段白底浮起，未选中透明 */
 .sb-mode-switch {
   display: inline-flex; gap: 2px; padding: 2px; flex-shrink: 0;
   background: rgba(120,120,128,0.10); border-radius: 7px;
 }
 .sb-mode-switch button {
-  min-width: 36px; padding: 2px 7px; border: none; border-radius: 5px;
+  min-width: 28px; padding: 2px 5px; border: none; border-radius: 5px;
   background: transparent; color: var(--text-3);
   font-size: 11px; font-weight: 500; line-height: 16px;
   cursor: pointer; transition: background .12s, color .12s, box-shadow .12s;

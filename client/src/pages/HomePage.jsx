@@ -18,6 +18,7 @@ import HabitStatsModal from '../components/HabitStatsModal.jsx';
 import CardHead from '../components/CardHead.jsx';
 import RelationCard from '../components/RelationCard.jsx';
 import { useLongPress } from '../components/useLongPress.js';
+import { useWorkMode, isWorkVisibleCategory } from '../utils/workMode.js';
 
 /* ============ 小工具 ============ */
 const pct = (v, t) => (Number(t) > 0 ? Math.max(0, Math.min(100, Math.round((Number(v) / Number(t)) * 100))) : 0);
@@ -269,6 +270,8 @@ function CardDataState({ mode, onRetry, emptyTitle, emptySub }) {
 /* ============ 主页 ============ */
 export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, onQuickCapture, onOpenSummary, onEditSchedule, onEditBook }) {
   const todayStr = getToday();
+  // 工作模式：成长卡整块隐藏，今日/本周/即将到来只保留工作(1)与能力(2)类事项
+  const [workOn] = useWorkMode();
   const weekStart = useMemo(() => startOfWeek(new Date()), [todayStr]);
   const weekStartStr = toISODate(weekStart);
   const weekEndStr = toISODate(endOfWeek(new Date()));
@@ -806,7 +809,7 @@ export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, o
   }, []);
 
   /* ===== 今日聚焦（可左右切到前后几天；排除 is_goal 目标事项：目标只归属本周目标/日历主线面板） ===== */
-  const dayItems = useMemo(() => (sched || []).filter(s => s.date === viewDayStr && !s.is_goal), [sched, viewDayStr]);
+  const dayItems = useMemo(() => (sched || []).filter(s => s.date === viewDayStr && !s.is_goal && (!workOn || isWorkVisibleCategory(s.category))), [sched, viewDayStr, workOn]);
   const dayDone = dayItems.filter(s => s.is_done).length;
   const dayPct = pct(dayDone, dayItems.length);
   /* 当日全部事项按时间升序（全天排最后）；当日节日（与月历同源、白名单过滤）
@@ -826,6 +829,7 @@ export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, o
   const weekKeys = useMemo(() => (sched || [])
     .filter(s => {
       if (!s.is_goal) return false;
+      if (workOn && !isWorkVisibleCategory(s.category)) return false;
       if (s.date >= viewWeekStartStr) return s.date <= viewWeekEndStr;
       return weekOffset === 0 && !s.is_done && !s.is_failed;
     })
@@ -1268,8 +1272,8 @@ export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, o
       return t.includes('生日') && (s.repeat_rule === 'yearly' || s.repeat_rule === 'lunar-yearly' || t.startsWith('🎂'));
     };
     const list = [];
-    // 生日（未来一年内最近的一次，须在今日之后）
-    (sched || []).filter(isBirthday).forEach(b => {
+    // 生日（未来一年内最近的一次，须在今日之后）· 工作模式不展示
+    if (!workOn) (sched || []).filter(isBirthday).forEach(b => {
       const name = String(b.title || '').replace(/^🎂/, '').replace(/生日$/, '').trim() || b.title;
       const parts = String(b.date || '').split('-');
       const mo = parts[1] ? parseInt(parts[1], 10) : 0;
@@ -1290,21 +1294,23 @@ export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, o
       list.push({ key: `bd-${b.id}`, type: 'birthday', title: `${name}的生日`, date: toISODate(next), isLunar: b.repeat_rule === 'lunar-yearly', daysLeft });
     });
     // 日程（今日之后 30 天内，排除生日原事项与目标事项——目标归属"本周目标"卡，避免同屏重复）
-    (sched || []).filter(s => s.date > todayStr && s.date <= addDaysISO(todayStr, 30) && !isBirthday(s) && !s.is_goal)
+    (sched || []).filter(s => s.date > todayStr && s.date <= addDaysISO(todayStr, 30) && !isBirthday(s) && !s.is_goal && (!workOn || isWorkVisibleCategory(s.category)))
       .forEach(s => {
         const daysLeft = Math.round((new Date(`${s.date}T00:00:00`) - today) / 86400000);
         list.push({ key: `uk-${s.id}`, type: 'sched', category: s.category, title: s.title, date: s.date, daysLeft, priority: s.priority, s });
       });
-    // 节日（今日之后 ~ 30 天内，农历 + 公历，与月历同源）
-    for (let i = 1; i <= 30; i++) {
-      const iso = addDaysISO(todayStr, i);
-      const [y, m, d] = iso.split('-').map(Number);
-      const solar = lunarLib.Solar.fromYmd(y, m, d);
-      const fests = [...solar.getLunar().getFestivals(), ...solar.getFestivals()].filter(f => MAJOR_FESTIVALS.has(f));
-      if (fests.length > 0) list.push({ key: `ft-${iso}`, type: 'festival', title: fests[0], date: iso, daysLeft: i });
+    // 节日（今日之后 ~ 30 天内，农历 + 公历，与月历同源）· 工作模式不展示
+    if (!workOn) {
+      for (let i = 1; i <= 30; i++) {
+        const iso = addDaysISO(todayStr, i);
+        const [y, m, d] = iso.split('-').map(Number);
+        const solar = lunarLib.Solar.fromYmd(y, m, d);
+        const fests = [...solar.getLunar().getFestivals(), ...solar.getFestivals()].filter(f => MAJOR_FESTIVALS.has(f));
+        if (fests.length > 0) list.push({ key: `ft-${iso}`, type: 'festival', title: fests[0], date: iso, daysLeft: i });
+      }
     }
     return list.sort((a, b) => a.daysLeft - b.daysLeft || String(a.date).localeCompare(String(b.date)));
-  }, [sched, todayStr]);
+  }, [sched, todayStr, workOn]);
 
   /* ===== 精力：本周打卡统计 ===== */
   const habitRows = habits.slice(0, 4);
@@ -1780,8 +1786,9 @@ export default function HomePage({ user, onNav, syncSignal = 0, onNewSchedule, o
           </div>
         </div>
 
-        {/* ========== 成长层：精力 / 知力 / 能力 / 工作（第一行 4 卡），关系（第二行通栏） ========== */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:grid-rows-[1fr_auto] md:min-h-[clamp(170px,26vh,248px)] md:shrink-0">
+        {/* ========== 成长层：精力 / 知力 / 能力 / 工作（第一行 4 卡），关系（第二行通栏）
+            工作模式下整块隐藏（html.work-mode .home-growth），数据不删、切回即恢复 ========== */}
+        <div className="home-growth grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:grid-rows-[1fr_auto] md:min-h-[clamp(170px,26vh,248px)] md:shrink-0">
 
           {/* ---- 精力：周打卡矩阵（标题精简两字，行尾显示本周打卡次数） ---- */}
           <div className="glass-card p-4 flex flex-col">

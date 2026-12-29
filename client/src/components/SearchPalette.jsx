@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Modal from './Modal.jsx';
 import { API } from '../api/client.js';
 import { catToModule } from '../utils/categoryMapping.js';
+import { useWorkMode, isWorkVisibleCategory } from '../utils/workMode.js';
 
 /* ============ 全局搜索命令面板（Spotlight 式） ============
  * - 空查询：打开时并行拉取最近条目（事项200、习惯、收集箱），本地展示
@@ -50,6 +51,8 @@ export default function SearchPalette({ open, onClose, onPick }) {
   const [q, setQ] = useState('');
   const [data, setData] = useState(null);   // { schedules, habits, inbox }
   const [sel, setSel] = useState(0);
+  // 工作模式：搜索只保留工作/能力类事项，习惯与小记分组不出现
+  const [workOn] = useWorkMode();
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
@@ -111,10 +114,11 @@ export default function SearchPalette({ open, onClose, onPick }) {
     const LIMIT = useServer ? 6 : 4;
     const mk = (type, items) => items.slice(0, LIMIT).map(it => ({ type, it }));
 
-    const scheds = src.schedules
+    const scheds = (src.schedules || [])
+      .filter(s => !workOn || isWorkVisibleCategory(s.category))
       .map(s => ({ type: s.is_goal ? 'goal' : 'schedule', it: s }));
-    const habits = mk('habit', src.habits);
-    const inboxItems = mk('inbox', src.inbox);
+    const habits = workOn ? [] : mk('habit', src.habits);
+    const inboxItems = workOn ? [] : mk('inbox', src.inbox);
 
     const byGroup = {
       schedule: scheds.slice(0, LIMIT),
@@ -124,7 +128,7 @@ export default function SearchPalette({ open, onClose, onPick }) {
     const gs = Object.entries(byGroup).filter(([, arr]) => arr.length > 0)
       .map(([type, arr]) => ({ type, items: arr }));
     return { groups: gs, flat: gs.flatMap(g => g.items) };
-  }, [data, remote, q]);
+  }, [data, remote, q, workOn]);
 
   // 查询变化后选中索引归零
   useEffect(() => { setSel(0); }, [q]);

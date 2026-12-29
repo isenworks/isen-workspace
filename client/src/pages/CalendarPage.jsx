@@ -8,6 +8,7 @@ import ScheduleContextMenu from '../components/ScheduleContextMenu.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { API } from '../api/client.js';
 import { store } from '../utils/store.js';
+import { useWorkMode } from '../utils/workMode.js';
 /* ===== 需求 1-7：从年度规划 AnnualPlan 聚合同源数据 =====
    · 精力：useEnergyHabits hook 拉取真实打卡数据（作息/运动/喝水），8月数据
    · 知力：localStorage 读取书架，只显示在读书 + 自动生成读后思考/思后行动子项
@@ -572,6 +573,8 @@ function eventToScheduleInitial(ev, date) {
 
 /* ========= CalendarPage 容器 ========= */
 export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
+  // 工作模式：日历只展示工作/能力类事项，隐藏个人主线与习惯热力
+  const [workOn] = useWorkMode();
   const todayISO = getToday();
   const todayObj = fromISODate(todayISO);
 
@@ -987,14 +990,19 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
     return unsub;
   }, [year, month, todayISO]);
 
-  // 经过月份 span 过滤后的主线任务（展示用）
+  // 经过月份 span 过滤后的主线任务（展示用）；工作模式仅保留工作/能力模块
+  const workTaskOk = (t) => {
+    if (!workOn) return true;
+    const mk = t?.moduleKey || catToModule(Number(t?.category)).key;
+    return mk === 'work' || mk === 'ability';
+  };
   const visibleMonthTasks = useMemo(
-    () => monthTasks.filter(t => overlapsMonth(t, year, month)),
-    [monthTasks, year, month]
+    () => monthTasks.filter(t => overlapsMonth(t, year, month) && workTaskOk(t)),
+    [monthTasks, year, month, workOn]
   );
   const visibleWeekTasks = useMemo(
-    () => weekTasks, // week 维度不做全年过滤，保持简洁
-    [weekTasks]
+    () => weekTasks.filter(workTaskOk), // week 维度不做全年过滤，保持简洁
+    [weekTasks, workOn]
   );
 
   const monthProgress = (() => {
@@ -1537,6 +1545,7 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
     // 只看 date 会把「date 在本月、start_date 在上月」的事项误过滤掉
     const apiRaw = apiSchedules.filter(e => {
       if (!e.date || e.is_goal) return false;
+      if (workOn && ![1, 2].includes(Number(e.category))) return false;
       const dates = [e.start_date, e.date, e.end_date].filter(Boolean).sort();
       if (!dates.length) return false;
       return dates[0] <= mEnd && dates[dates.length - 1] >= mStart;
@@ -1544,7 +1553,7 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
     // 种子化完成后：只用 API 数据（用户删除 API 事件后不会被 MOCK fallback 复活）
     const mockRaw = seedDone ? [] : MOCK_EVENTS_RAW.filter(e => e.date && e.date.startsWith(prefix));
     return buildEventsWithTaskLink(dedupeMockVsApi(mockRaw, apiRaw), allTasks);
-  }, [year, month, allTasks, apiSchedules, seedDone]);
+  }, [year, month, allTasks, apiSchedules, seedDone, workOn]);
 
   /* 习惯打卡热力图：从 realHabits（API 真实数据）聚合
      · realHabits = null 时（网络/未登录）回退空对象 → 格子右下角不显示
@@ -1569,6 +1578,7 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
     // 当天命中：锚点日期一致，或 start_date/end_date 区间覆盖当天（多日事项/脏数据都能命中）
     const hit = e => {
       if (e.is_goal) return false;
+      if (workOn && ![1, 2].includes(Number(e.category))) return false;
       if (e.date === d) return true;
       const dates = [e.start_date, e.date, e.end_date].filter(Boolean).sort();
       return dates.length > 0 && dates[0] <= d && dates[dates.length - 1] >= d;
@@ -1576,7 +1586,7 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
     const apiRaw = apiSchedules.filter(hit);
     const mockRaw = seedDone ? [] : MOCK_EVENTS_RAW.filter(hit);
     return buildEventsWithTaskLink(dedupeMockVsApi(mockRaw, apiRaw), allTasks);
-  }, [dayDetail?.date, allTasks, apiSchedules, seedDone]);
+  }, [dayDetail?.date, allTasks, apiSchedules, seedDone, workOn]);
 
   /* 主线卡标题行内嵌：本周/本月 分段切换（紧跟"主线"标题）+ 日期辅助
      · 周 = 本周日期区间（MM/DD-MM/DD）；月 = 当前浏览年月（切月跟随，比原固定"本月"文字信息更全） */
@@ -1697,8 +1707,8 @@ export default function CalendarPage({ onEditSchedule, onJumpToAnnualView }) {
               selectedDate={selectedDate}
               onSelectDate={setSelectedDate}
               events={monthEvents}
-              habitsMap={habitsMap}
-              habitTarget={habitTarget}
+              habitsMap={workOn ? {} : habitsMap}
+              habitTarget={workOn ? 0 : habitTarget}
               onEventToggle={handleEventToggle}
               onEventClick={handleEventClick}
               onCellOpenDay={(date) => setDayDetail({ date })}

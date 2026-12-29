@@ -8,6 +8,7 @@ import PTag from './PTag.jsx';
 import ConfirmAlert from './ConfirmAlert.jsx';
 import { useLongPress } from './useLongPress.js';
 import { inferGrowthType, GROWTH_TYPES } from '../utils/uiConstants.js';
+import { isWorkVisibleCategory } from '../utils/workMode.js';
 
 const weekLabels = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -56,7 +57,7 @@ function normalizeSchedule(s) {
 // 展开态是纯视图状态，只存本机，不进数据库/云端
 const KT_EXPAND_KEY = 'kt_expanded_v1';
 
-export default function KeyTasks({ date, view, range, refreshSignal, onEdit, onNew, onChange }) {
+export default function KeyTasks({ date, view, range, refreshSignal, workMode = false, onEdit, onNew, onChange }) {
   const toast = useToast();
   const { deleteScheduleConfirm, showContextMenu } = useWorkspaceActions();
   // 触摸端长按行 → 弹出与右键相同的上下文菜单
@@ -101,7 +102,7 @@ export default function KeyTasks({ date, view, range, refreshSignal, onEdit, onN
   }
 
   function load() {
-    const cacheKey = `kt:${range.from}:${range.to}`;
+    const cacheKey = `kt:${range.from}:${range.to}:${workMode ? 'w' : 'p'}`;
     const CACHE_TTL = 120000; // 2分钟缓存，跨天切换零延迟
     const peeked = cachePeek(cacheKey, cacheRef, CACHE_TTL);
     if (peeked) {
@@ -111,7 +112,7 @@ export default function KeyTasks({ date, view, range, refreshSignal, onEdit, onN
       // 后台静默刷新
       cachedLoad(cacheKey, async () => {
         const r = await API.schedules.list({ from: range.from, to: range.to });
-        return r.schedules.filter(s => isDisplayInKeyTasks(s)).map(normalizeSchedule);
+        return r.schedules.filter(s => isDisplayInKeyTasks(s) && (!workMode || isWorkVisibleCategory(s.category))).map(normalizeSchedule);
       }, inFlightRef, cacheRef, CACHE_TTL).then(key => {
         setList(applyPendingToggles(key));
       }).catch(() => {});
@@ -124,7 +125,7 @@ export default function KeyTasks({ date, view, range, refreshSignal, onEdit, onN
     cachedLoad(cacheKey, async () => {
       const r = await API.schedules.list({ from: range.from, to: range.to });
       return r.schedules
-        .filter(s => isDisplayInKeyTasks(s))
+        .filter(s => isDisplayInKeyTasks(s) && (!workMode || isWorkVisibleCategory(s.category)))
         .map(normalizeSchedule)
         .sort((a, b) => {
           if (a.date !== b.date) return a.date.localeCompare(b.date);
@@ -142,7 +143,7 @@ export default function KeyTasks({ date, view, range, refreshSignal, onEdit, onN
   const loadRef = useRef(load);
   loadRef.current = load;
 
-  useEffect(() => { load(); }, [range.from, range.to, refreshSignal]);
+  useEffect(() => { load(); }, [range.from, range.to, refreshSignal, workMode]);
 
   // 订阅 patch：其他面板 toggle / markFailed 时即时同步，无需重新 load
   useEffect(() => store.subscribe(patch => {

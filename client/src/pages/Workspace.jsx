@@ -22,6 +22,7 @@ import { syncCloudNow } from '../utils/cloudKV.js';
 import { useSplitRatio, SplitDivider } from '../components/useSplitRatio.jsx';
 import { parseRoute, buildRoute } from '../utils/route.js';
 import { lazyRetry } from '../utils/lazyRetry.js';
+import { useWorkMode, isWorkMode, WORK_HIDDEN_MENUS } from '../utils/workMode.js';
 
 // ===== 路由级 / 弹窗级懒加载：仅在对应菜单或弹窗打开时才拉取分块，减小首屏 JS =====
 // 注：CalendarPage 内含 lunar 农历库（大），懒加载后随「日历」菜单按需加载，不进首屏；
@@ -55,7 +56,14 @@ export default function Workspace({ user: propUser }) {
   const logout = authLogout || (() => {});
   // ===== 路由/深链：activeMenu / annualView ↔ location.hash 双向同步 =====
   // 初始值取自 hash（刷新保持当前页、可分享链接）；未知/空 → 主页
-  const [activeMenu, setActiveMenu] = useState(() => parseRoute(window.location.hash).menu || 'home');
+  // 工作模式：隐藏的个人页面一律回落到主页，避免深链绕过侧边栏
+  const [workOn] = useWorkMode();
+  const [activeMenu, setActiveMenu] = useState(() => {
+    const m = parseRoute(window.location.hash).menu || 'home';
+    return isWorkMode() && WORK_HIDDEN_MENUS.has(m) ? 'home' : m;
+  });
+  // 渲染兜底：切换工作的瞬间（effect 尚未执行）也不暴露隐藏页面
+  const effectiveMenu = workOn && WORK_HIDDEN_MENUS.has(activeMenu) ? 'home' : activeMenu;
   const [annualView, setAnnualView] = useState(() => parseRoute(window.location.hash).annualView || 'overview');
   const annualViewRef = useRef(annualView);
   useEffect(() => { annualViewRef.current = annualView; }, [annualView]);
@@ -66,13 +74,18 @@ export default function Workspace({ user: propUser }) {
   // 导航：更新状态并写入 hash（产生历史记录，支持浏览器前进/后退），同时收起移动端抽屉
   const navigate = useCallback((menu, view) => {
     if (!menu) return;
+    if (isWorkMode() && WORK_HIDDEN_MENUS.has(menu)) {
+      toast.info('工作模式下不展示该页面');
+      menu = 'home';
+      view = null;
+    }
     const nextView = menu === 'annual' ? (view || annualViewRef.current || 'overview') : null;
     setActiveMenu(menu);
     if (nextView) setAnnualView(nextView);
     const h = buildRoute(menu, nextView);
     if (window.location.hash !== h) window.location.hash = h;
     setMobileNavOpen(false);
-  }, []);
+  }, [toast]);
 
   // 初始无有效路由 → 归一化到主页（replaceState，不产生多余历史记录）
   useEffect(() => {
@@ -81,17 +94,30 @@ export default function Workspace({ user: propUser }) {
     }
   }, []);
 
-  // 前进/后退 或 手动改 hash → 同步到内部状态
+  // 前进/后退 或 手动改 hash → 同步到内部状态（工作模式下隐藏页面回落到主页）
   useEffect(() => {
     const onHash = () => {
       const r = parseRoute(window.location.hash);
       if (!r.menu) return;
+      if (isWorkMode() && WORK_HIDDEN_MENUS.has(r.menu)) {
+        setActiveMenu('home');
+        history.replaceState(null, '', buildRoute('home'));
+        return;
+      }
       setActiveMenu(r.menu);
       if (r.menu === 'annual' && r.annualView) setAnnualView(r.annualView);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  // 进入工作模式时，若正停在隐藏页面 → 立即回主页（防止切换瞬间仍暴露个人页面）
+  useEffect(() => {
+    if (workOn && WORK_HIDDEN_MENUS.has(activeMenu)) {
+      setActiveMenu('home');
+      history.replaceState(null, '', buildRoute('home'));
+    }
+  }, [workOn, activeMenu]);
 
   // 侧边栏「发展规划」二级导航加号请求：{ view, ts } → AnnualPlan 打开对应添加弹窗
   const [annualAdd, setAnnualAdd] = useState(null);
@@ -658,7 +684,7 @@ export default function Workspace({ user: propUser }) {
 
       {/* 主内容区（含懒加载页面，用 Suspense 兜底分块拉取） */}
       <Suspense fallback={<ChunkFallback />}>
-      {activeMenu === 'home' ? (
+      {effectiveMenu === 'home' ? (
         <div className="flex-1 min-w-0">
           <HomePage
             user={user}
@@ -672,21 +698,21 @@ export default function Workspace({ user: propUser }) {
             onSync={doManualSync}
           />
         </div>
-      ) : activeMenu === 'annual' ? (
+      ) : effectiveMenu === 'annual' ? (
         <div className="flex-1 min-w-0 md:h-[calc(100vh-48px)] min-h-0 flex flex-col">
           <AnnualPlan standalone={false} initialView={annualView} onViewChange={(v) => navigate('annual', v)} addRequest={annualAdd} />
         </div>
-      ) : activeMenu === 'inbox' ? (
+      ) : effectiveMenu === 'inbox' ? (
         <div className="flex-1 min-w-0 md:h-[calc(100vh-48px)] min-h-0 flex flex-col">
           <InboxPage onCountChange={setInboxCount} />
         </div>
-      ) : activeMenu === 'knowledge' ? (
+      ) : effectiveMenu === 'knowledge' ? (
         <KnowledgeBasePage />
-      ) : activeMenu === 'ai' ? (
+      ) : effectiveMenu === 'ai' ? (
         <AIAssistantPage />
-      ) : activeMenu === 'recycle' ? (
+      ) : effectiveMenu === 'recycle' ? (
         <RecycleBinPage />
-      ) : activeMenu === 'calendar' ? (
+      ) : effectiveMenu === 'calendar' ? (
         <div className="flex-1 min-w-0">
           <CalendarPage
             onEditSchedule={(payload, ctx) => {
@@ -760,6 +786,7 @@ export default function Workspace({ user: propUser }) {
             selectedDate={selectedDate}
             onSelectDate={handleSelectDate}
             refreshSignal={refreshKey}
+            workMode={workOn}
           />
 
           {/* 主体：左右分栏（默认 38% + 62%，可拖拽调整并记忆；窄屏自动堆叠为上下） */}
@@ -771,15 +798,18 @@ export default function Workspace({ user: propUser }) {
                 view={view}
                 range={range}
                 refreshSignal={refreshKey}
+                workMode={workOn}
                 onEdit={(sch) => setModal({ type: 'schedule', data: sch })}
                 onNew={(info) => setModal({ type: 'schedule', data: info ? (typeof info === 'object' ? info : { category: info }) : undefined })}
                 onChange={refresh}
               />
-              <HabitsPanel
-                date={selectedDate}
-                refreshSignal={refreshKey}
-                onChange={refresh}
-              />
+              {!workOn && (
+                <HabitsPanel
+                  date={selectedDate}
+                  refreshSignal={refreshKey}
+                  onChange={refresh}
+                />
+              )}
             </div>
 
             <SplitDivider bindDivider={bindDivider} />
@@ -805,6 +835,7 @@ export default function Workspace({ user: propUser }) {
                   view={view}
                   range={range}
                   refreshSignal={refreshKey}
+                  workMode={workOn}
                   onEdit={(sch) => setModal({ type: 'schedule', data: sch })}
                   onAdd={(info) => setModal({ type: 'schedule', data: { start_time: info.start_time } })}
                   onManageFixedSchedules={() => setModal({ type: 'fixedSchedules' })}

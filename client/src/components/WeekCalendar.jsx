@@ -4,7 +4,7 @@ import { API } from '../api/client.js';
 
 const weekLabels = ['日', '一', '二', '三', '四', '五', '六'];
 
-export default function WeekCalendar({ selectedDate, onSelectDate, refreshSignal }) {
+export default function WeekCalendar({ selectedDate, onSelectDate, refreshSignal, workMode = false }) {
   const today = getToday();
   const todayObj = fromISODate(today);
   const todayYear = todayObj.getFullYear();
@@ -24,7 +24,7 @@ export default function WeekCalendar({ selectedDate, onSelectDate, refreshSignal
     const daysInMonth = new Date(year, month, 0).getDate();
     const from = toISODate(new Date(year, month - 1, 1));
     const to = toISODate(new Date(year, month - 1, daysInMonth));
-    const cacheKey = `wc:${from}:${to}`;
+    const cacheKey = `wc:${from}:${to}:${workMode ? 'w' : 'p'}`;
     const CACHE_TTL = 120000;
     const peeked = cachePeek(cacheKey, cacheRef, CACHE_TTL);
     if (peeked) {
@@ -39,6 +39,7 @@ export default function WeekCalendar({ selectedDate, onSelectDate, refreshSignal
       const r = await API.schedules.list({ from, to });
       const map = {};
       for (const s of r.schedules) {
+        if (workMode && ![1, 2].includes(Number(s.category))) continue;
         const d = new Date(s.date);
         const key = `${d.getMonth() + 1}-${d.getDate()}`;
         if (!map[key]) map[key] = { hasPriority: false, hasNormal: false };
@@ -53,7 +54,7 @@ export default function WeekCalendar({ selectedDate, onSelectDate, refreshSignal
     }).catch(e => { console.error(e); gate.done(); });
   }
 
-  useEffect(() => { loadDots(); }, [year, month, refreshSignal]);
+  useEffect(() => { loadDots(); }, [year, month, refreshSignal, workMode]);
 
   // 居中定位今天：getBoundingClientRect 计算相对位置（不依赖 offsetParent，避免定位祖先陷阱）。
   // 移动端浏览器恢复页面时会用记住的滚动位置覆盖早期程序化滚动（刷新/返回常见），

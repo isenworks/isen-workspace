@@ -10,6 +10,7 @@ import ConfirmDialog from './ConfirmDialog.jsx';
 import { CategoryIcon } from './annual/ui.jsx';
 import { useLongPress } from './useLongPress.js';
 import ReminderCenter from './ReminderCenter.jsx';
+import { useWorkMode, WORK_HIDDEN_MENUS } from '../utils/workMode.js';
 
 const ICONS = {
   home:    (<svg fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>),
@@ -27,6 +28,7 @@ const ICONS = {
   check:   (<svg fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>),
   search:  (<svg fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>),
   shortcuts:(<svg fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect x="1.5" y="4" width="21" height="16" rx="2"/><path d="M6 8.5h.01M10 8.5h.01M14 8.5h.01M18 8.5h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8.5 16.5h7"/></svg>),
+  briefcase:(<svg fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16"/></svg>),
 };
 
 const NAV_MAIN = [
@@ -104,6 +106,9 @@ function saveNavLabel(user, key, label) {
 export default function Sidebar({ user, onLogout, onSettingsClick, onShortcutsClick, onSearchClick, activeMenu = 'plan', onMenuChange, onBeforeLogout, onSync, syncSignal = 0, onUserUpdate, annualView = 'overview', onAnnualView, onAnnualAdd, inboxCount = 0, onQuickCapture, mobileOpen = false }) {
   const toast = useToast();
   const [navLabels, setNavLabels] = useState(() => loadNavLabels(user));
+  // 工作模式：隐藏个人成长/记录类菜单，仅保留工作相关入口
+  const [workOn, toggleWork] = useWorkMode();
+  const navItems = workOn ? NAV_MAIN.filter(n => !WORK_HIDDEN_MENUS.has(n.key)) : NAV_MAIN;
   // 发展规划二级导航展开/收起态：由主菜单右侧 ⌄ 按钮显式控制（localStorage 持久化）
   // —— 切换到其他页面、重新登录都保持当前状态
   const ANNUAL_SUB_LS = 'annual_sub_collapsed';
@@ -497,13 +502,32 @@ export default function Sidebar({ user, onLogout, onSettingsClick, onShortcutsCl
             </div>
           </div>
         )}
+        {!collapsed && (
+          <div className="sb-mode-row">
+            {/* 工作模式切换：两段式，状态常驻可见；Alt+Shift+W 快捷切换 */}
+            <div className="sb-mode-switch" role="group" aria-label="工作模式切换">
+              <button
+                type="button"
+                className={!workOn ? 'on' : ''}
+                title="个人模式：展示全部模块"
+                onClick={() => { if (workOn) toggleWork(); }}
+              >个人</button>
+              <button
+                type="button"
+                className={workOn ? 'on' : ''}
+                title="工作模式：隐藏个人模块（Alt+Shift+W）"
+                onClick={() => { if (!workOn) toggleWork(); }}
+              >工作</button>
+            </div>
+            {workOn && <span className="sb-mode-badge">工作模式</span>}
+          </div>
+        )}
       </div>
 
       {/* 导航卡片 */}
       <div className="sb-nav-card">
         <div className="sb-nav-scroll">
-          {NAV_MAIN.map(item => (
-            <Fragment key={item.key}>
+          {navItems.map(item => (            <Fragment key={item.key}>
               <div
                 ref={item.key === 'annual' ? annualNavRef : undefined}
                 className={`sb-nav-item ${activeMenu === item.key ? 'active' : ''}`}
@@ -634,18 +658,29 @@ export default function Sidebar({ user, onLogout, onSettingsClick, onShortcutsCl
 
         {/* 底部工具栏：工具组（提醒/回收站/设置/快捷键）｜系统组（同步/退出登录）· 纯图标行，无背景容器 */}
         <div className="sb-status-bar">
+          {collapsed && (
+            <button
+              className={`sb-status-btn ${workOn ? 'on' : ''}`}
+              title={workOn ? '工作模式：个人模块已隐藏（Alt+Shift+W）' : '切换工作模式（Alt+Shift+W）'}
+              onClick={toggleWork}
+            >
+              {ICONS.briefcase}
+            </button>
+          )}
           <ReminderCenter
             user={user}
             onOpenPlan={() => onMenuChange?.('plan')}
             onOpenSettings={() => onSettingsClick?.()}
           />
-          <button
-            className={`sb-status-btn ${activeMenu === 'recycle' ? 'on' : ''}`}
-            title="回收站"
-            onClick={() => onMenuChange?.('recycle')}
-          >
-            {ICONS.recycle}
-          </button>
+          {!workOn && (
+            <button
+              className={`sb-status-btn ${activeMenu === 'recycle' ? 'on' : ''}`}
+              title="回收站"
+              onClick={() => onMenuChange?.('recycle')}
+            >
+              {ICONS.recycle}
+            </button>
+          )}
           <button
             className="sb-status-btn"
             title="设置"

@@ -10,6 +10,7 @@ import {
   buildScheduleReminders, buildBirthdayReminders, buildFestivalReminders,
   loadReminderState, saveReminderState,
 } from '../utils/reminder.js';
+import { useWorkMode, isWorkVisibleCategory } from '../utils/workMode.js';
 
 /* ============================================================
  * 提醒中心：侧边栏铃铛 + 右侧抽屉 + 浏览器系统通知
@@ -38,6 +39,8 @@ export default function ReminderCenter({ user, onOpenPlan, onOpenSettings }) {
   useEffect(() => { toastRef.current = toast; }, [toast]);
 
   const [prefs, setPrefs] = useState(loadReminderPrefs);
+  // 工作模式：只提醒工作/能力类事项，生日与节日不提醒
+  const [workOn] = useWorkMode();
   const [open, setOpen] = useState(false);
   const [schedules, setSchedules] = useState([]);
   const [lunarMod, setLunarMod] = useState(null);
@@ -109,13 +112,16 @@ export default function ReminderCenter({ user, onOpenPlan, onOpenSettings }) {
   const items = useMemo(() => {
     if (!prefs.enabled) return [];
     const list = [];
-    if (prefs.scheduleOn) list.push(...buildScheduleReminders(schedules, dateISO, prefs.leadMin));
-    if (prefs.birthdayOn) {
+    if (prefs.scheduleOn) {
+      const sched = buildScheduleReminders(schedules, dateISO, prefs.leadMin);
+      list.push(...(workOn ? sched.filter(x => isWorkVisibleCategory(x.category)) : sched));
+    }
+    if (prefs.birthdayOn && !workOn) {
       list.push(...buildBirthdayReminders(schedules, dateISO));
       list.push(...festivals);
     }
     return list.sort((a, b) => a.fireAt - b.fireAt);
-  }, [schedules, festivals, prefs.enabled, prefs.scheduleOn, prefs.birthdayOn, prefs.leadMin, dateISO, state.date]);
+  }, [schedules, festivals, prefs.enabled, prefs.scheduleOn, prefs.birthdayOn, prefs.leadMin, dateISO, state.date, workOn]);
 
   /* 到点触发：系统通知（后台/前台都可）+ 页内 toast；免打扰只进铃铛 */
   useEffect(() => {
@@ -287,7 +293,8 @@ export default function ReminderCenter({ user, onOpenPlan, onOpenSettings }) {
                 </div>
               ) : items.length === 0 ? (
                 <div style={{ padding: '28px 8px', textAlign: 'center', fontSize: '12.5px', color: 'var(--text-3)', lineHeight: 1.8 }}>
-                  今天没有需要提醒的事项。<br />有开始时间的事项、生日和节日会自动出现在这里。
+                  {workOn ? '今天没有需要提醒的工作事项。' : '今天没有需要提醒的事项。'}<br />
+                  {workOn ? '工作模式只提醒工作/能力类事项。' : '有开始时间的事项、生日和节日会自动出现在这里。'}
                 </div>
               ) : (
                 <>
@@ -307,7 +314,8 @@ export default function ReminderCenter({ user, onOpenPlan, onOpenSettings }) {
               padding: '10px 16px 14px', borderTop: '1px solid var(--ink-100)',
               fontSize: '10.5px', color: 'var(--text-3)', lineHeight: 1.7,
             }}>
-              提醒只覆盖「有开始时间的事项」与「生日/节日」；关闭浏览器后不会触发，重新打开工作台会补进铃铛。
+              提醒依赖浏览器运行，关闭浏览器后不会触发；重新打开工作台会补进铃铛。
+              {workOn ? ' 工作模式只提醒工作/能力类事项。' : ''}
             </div>
           </div>
         </div>,

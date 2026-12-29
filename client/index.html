@@ -9,6 +9,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="apple-touch-icon" href="/favicon.svg">
     <title>人生管理系统 · Life Management System</title>
+    <!-- 工作模式首屏防闪烁：在 React 挂载前同步打标，避免个人模块先闪一下再隐藏 -->
+    <script>
+      try {
+        if (localStorage.getItem('pw_work_mode') === '1') {
+          document.documentElement.classList.add('work-mode');
+          document.documentElement.dataset.workTitle = document.title;
+          document.title = '工作台';
+        }
+      } catch (e) { /* ignore */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>

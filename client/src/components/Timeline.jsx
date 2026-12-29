@@ -9,6 +9,7 @@ import { syncKey, cloudPush } from '../utils/cloudKV.js';
 // 成长类型配色与推断逻辑：与 HabitsPanel/KeyTasks 统一来源（CSS 变量版，跟随模块主题色）
 import { GROWTH_TYPES, inferGrowthType } from '../utils/uiConstants.js';
 import { useLongPress } from './useLongPress.js';
+import { isWorkVisibleCategory } from '../utils/workMode.js';
 import PTag from './PTag.jsx';
 
 const weekLabels = ['日', '一', '二', '三', '四', '五', '六'];
@@ -48,7 +49,7 @@ function isToday(dateStr) {
   return dateStr === getToday();
 }
 
-export default function Timeline({ date, view, range, refreshSignal, onEdit, onChange, onAdd, onManageFixedSchedules, onSummaryToggle, showSummary }) {
+export default function Timeline({ date, view, range, refreshSignal, workMode = false, onEdit, onChange, onAdd, onManageFixedSchedules, onSummaryToggle, showSummary }) {
   const toast = useToast();
   const { showContextMenu } = useWorkspaceActions();
   // 触摸端长按事件块 → 弹出与右键相同的上下文菜单 / 固定日程管理
@@ -195,7 +196,7 @@ export default function Timeline({ date, view, range, refreshSignal, onEdit, onC
   }, [sumMenuOpen]);
 
   function load() {
-    const cacheKey = `tl:${range.from}:${range.to}:${date}`;
+    const cacheKey = `tl:${range.from}:${range.to}:${date}:${workMode ? 'w' : 'p'}`;
     const CACHE_TTL = 120000;
     const peeked = cachePeek(cacheKey, cacheRef, CACHE_TTL);
     if (peeked) {
@@ -211,9 +212,14 @@ export default function Timeline({ date, view, range, refreshSignal, onEdit, onC
     cachedLoad(cacheKey, async () => {
       const [s, h] = await Promise.all([
         API.schedules.list({ from: range.from, to: range.to }),
-        API.habits.list({ date })
+        workMode ? Promise.resolve({ habits: [] }) : API.habits.list({ date })
       ]);
-      return { sched: s.schedules, habits: h.habits };
+      return {
+        sched: workMode
+          ? s.schedules.filter(x => isWorkVisibleCategory(x.category))
+          : s.schedules,
+        habits: h.habits,
+      };
     }, inFlightRef, cacheRef, CACHE_TTL).then(r => {
       const m = applyPendingToggles(r);
       setSchedules(m.sched);
@@ -225,6 +231,8 @@ export default function Timeline({ date, view, range, refreshSignal, onEdit, onC
 
   // 固定日程：独立加载（与日期无关，每天重复）
   function loadFixed() {
+    // 工作模式：固定日程属于个人作息，不展示也不请求
+    if (workMode) { setFixedSchedules([]); return; }
     API.fixedSchedules.list().then(r => {
       setFixedSchedules(r.fixedSchedules || []);
     }).catch(e => {
@@ -244,8 +252,8 @@ export default function Timeline({ date, view, range, refreshSignal, onEdit, onC
   const loadFixedRef = useRef(loadFixed);
   loadFixedRef.current = loadFixed;
 
-  useEffect(() => { load(); }, [range.from, range.to, date, refreshSignal]);
-  useEffect(() => { loadFixed(); }, [refreshSignal]);
+  useEffect(() => { load(); }, [range.from, range.to, date, refreshSignal, workMode]);
+  useEffect(() => { loadFixed(); }, [refreshSignal, workMode]);
 
   // 订阅 patch：其他面板 toggle 时即时同步，无需重新 load
   useEffect(() => store.subscribe(patch => {

@@ -11,6 +11,10 @@ import {
   getSessions, createSession, renameSession, removeSession, touchSession,
   ensureSessions, sessionKey, deriveTitle, fmtSessionTime, isToday,
 } from '../utils/aiChatSessions.js';
+import { useWorkMode } from '../utils/workMode.js';
+
+// 工作模式专用空白会话 id（模块级：切页返回不反复新建）
+let workSessionCacheId = null;
 
 /* AI 助手主页面 · 两张卡片（左会话卡 + 右对话卡）
    · 左栏管理多个历史对话（新建 / 切换 / 重命名 / 删除）
@@ -44,6 +48,8 @@ function InlineInput({ defaultValue = '', placeholder, onCommit, onCancel }) {
 
 export default function AIAssistantPage() {
   const [mode, setMode] = useState('general');
+  // 工作模式：隐藏历史会话列表，进入时开一个空白会话（旧对话不展示、不删除）
+  const [workOn] = useWorkMode();
   const [configOpen, setConfigOpen] = useState(false);
   const [sessions, setSessions] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -67,6 +73,19 @@ export default function AIAssistantPage() {
 
   // 加载 + 旧数据迁移
   useEffect(() => { ensureSessions(); reloadSessions(); }, [reloadSessions]);
+
+  // 工作模式：首次进入时新建空白会话，避免当前停留在个人历史对话上
+  // 复用同一个空白会话（模块级），切页返回不会反复新建
+  useEffect(() => {
+    if (!workOn) { workSessionCacheId = null; return; }
+    if (workSessionCacheId && getSessions().some(s => s.id === workSessionCacheId)) {
+      reloadSessions(workSessionCacheId);
+      return;
+    }
+    const s = createSession();
+    workSessionCacheId = s.id;
+    reloadSessions(s.id);
+  }, [workOn, reloadSessions]);
 
   const activeSession = sessions.find(s => s.id === activeId) || null;
 
@@ -122,7 +141,8 @@ export default function AIAssistantPage() {
     <div className="flex-1 min-w-0 w-full flex flex-col gap-3 md:h-[calc(100vh-48px)] md:min-h-0">
       {/* ===== 左会话卡 + 右对话卡，中间可拖拽调宽 ===== */}
       <div {...bindRoot} className="split-root flex-1 min-h-0 flex items-stretch">
-        {/* ---- 左：页头 + 会话列表 ---- */}
+        {/* ---- 左：页头 + 会话列表（工作模式隐藏，历史会话不展示） ---- */}
+        {!workOn && (<>
         <div className="glass-card rounded-2xl min-w-0 flex flex-col min-h-0 p-3" style={leftStyle}>
           {/* 页头：色条 + 标题 + 搜索（弹窗） / 新建对话。色条 22px 与右卡图标胶囊同高，两卡标题行同轴 */}
           <div className="flex items-center gap-2.5 px-1 pt-0.5 pb-2.5 flex-shrink-0">
@@ -216,6 +236,7 @@ export default function AIAssistantPage() {
           </div>
 
         <SplitDivider bindDivider={bindDivider} />
+        </>)}
 
         {/* ---- 右：对话窗口 ---- */}
         <div className="glass-card rounded-2xl min-w-0 min-h-0 flex flex-col p-3" style={rightStyle}>

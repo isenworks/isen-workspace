@@ -7,10 +7,13 @@ import { ToastProvider } from './context/ToastContext.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { initTheme } from './utils/theme.js';
 import { initModuleColors } from './utils/moduleTheme.js';
+import { applyWorkModeToDom, isWorkMode } from './utils/workMode.js';
 
 // 渲染前应用持久化的工作台主题色 + 五大模块色（避免主题闪烁）
 initTheme();
 initModuleColors();
+// 工作模式：index.html 已提前打标，这里补齐标题与兜底 class
+applyWorkModeToDom(isWorkMode());
 
 // 全局 JS / Promise 错误兜底（避免 React 渲染外的静默白屏）
 (function installGlobalErrorLog() {

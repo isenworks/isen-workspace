@@ -66,6 +66,7 @@ const AIChat = forwardRef(function AIChat({
   const msgsRef = useRef(messages);
   const abortRef = useRef(null);
   const pendingConfirms = useRef(new Map()); // id → resolve(confirm)
+  const autoApproveWrites = useRef(false);   // 本轮对话已确认过批量创建 → 后续写操作直接执行
   const scrollRef = useRef(null);
   const taRef = useRef(null);
   const recRef = useRef(null);        // SpeechRecognition 实例（录音中的唯一标识）
@@ -206,25 +207,30 @@ const AIChat = forwardRef(function AIChat({
       // 没有工具调用 → 对话结束
       if (!result.toolCalls || result.toolCalls.length === 0) break;
 
-      // 处理每个工具调用
-      for (const tc of result.toolCalls) {
-        if (isWriteTool(tc.name)) {
-          // 写操作 → 内联确认卡片，等待用户
-          const confirmId = genId();
-          setMessages(prev => [...prev, {
-            id: confirmId, role: 'tool', tool_call_id: tc.id || '',
-            toolName: tc.name, toolArgs: tc.args, toolStatus: 'pending',
-          }]);
-          const confirmed = await confirmTool(confirmId);
-          if (!confirmed) {
-            setMessages(prev => [...prev, {
-              id: genId(), role: 'tool', tool_call_id: tc.id || '',
-              content: '用户取消了此操作。',
-              toolName: tc.name, toolStatus: 'cancelled',
-            }]);
-            continue;
-          }
+      // 同一轮里的多个写操作合并成一张批量确认卡：确认一次 → 顺序批量创建
+      // （模型若把多个任务拆到多轮返回，首次确认后本轮对话内自动放行，避免仍要逐条点确认）
+      const writeCalls = result.toolCalls.filter(tc => isWriteTool(tc.name));
+      let approved = true;
+      if (writeCalls.length > 0 && !autoApproveWrites.current) {
+        const confirmId = genId();
+        setMessages(prev => [...prev, {
+          id: confirmId, role: 'tool', toolName: '__write_batch__',
+          toolCalls: writeCalls, toolStatus: 'pending',
+        }]);
+        approved = await confirmTool(confirmId);
+        if (approved) autoApproveWrites.current = true;
+        if (!approved) {
+          // 取消：为每个写调用补 tool 响应，保证下一轮 messages 里 tool_call 都有配对
+          setMessages(prev => [...prev, ...writeCalls.map(tc => ({
+            id: genId(), role: 'tool', tool_call_id: tc.id || '',
+            content: '用户取消了此操作。', toolName: tc.name, toolStatus: 'cancelled',
+          }))]);
         }
+      }
+
+      // 按原始顺序执行；被取消的写操作跳过（响应已在上方补齐）
+      for (const tc of result.toolCalls) {
+        if (isWriteTool(tc.name) && !approved) continue;
 
         // 执行工具
         const toolMsgId = genId();
@@ -275,6 +281,7 @@ const AIChat = forwardRef(function AIChat({
     setInput('');
     setStreaming(true);
     abortRef.current = new AbortController();
+    autoApproveWrites.current = false;
 
     // 通知父组件：首条用户消息用于派生会话标题
     onUserMessage?.(text, isFirstUser);
@@ -500,7 +507,16 @@ const AIChat = forwardRef(function AIChat({
 
     // 工具消息（确认卡片 / 执行步骤）
     if (m.role === 'tool') {
-      const displayName = toolDisplayNames[m.toolName] || m.toolName || '工具';
+      // 批量确认卡：确认/取消后由逐条执行结果（或逐条取消）承载，卡片本身不再展示
+      if (Array.isArray(m.toolCalls) && m.toolCalls.length > 0 && m.toolStatus !== 'pending') return null;
+
+      const batch = m.toolStatus === 'pending' && Array.isArray(m.toolCalls) ? m.toolCalls : null;
+      const batchNames = batch ? [...new Set(batch.map(t => t.name))] : [];
+      const displayName = batch
+        ? (batchNames.length === 1
+          ? `${toolDisplayNames[batchNames[0]] || batchNames[0]} × ${batch.length}`
+          : `批量操作 × ${batch.length}`)
+        : (toolDisplayNames[m.toolName] || m.toolName || '工具');
 
       // 写操作确认卡片
       if (m.toolStatus === 'pending') {
@@ -517,14 +533,18 @@ const AIChat = forwardRef(function AIChat({
                 <span className="text-[11px] text-ink-400">需要你确认</span>
               </div>
               <div className="rounded-xl bg-ink-50 px-3 py-2 mb-3">
-                {renderToolArgs(m.toolName, m.toolArgs)}
+                {batch
+                  ? (batch.length === 1
+                    ? renderToolArgs(batch[0].name, batch[0].args)
+                    : renderBatchArgs(batch))
+                  : renderToolArgs(m.toolName, m.toolArgs)}
               </div>
               <div className="flex gap-2">
                 <button
                   onClick={() => handleConfirm(m.id, true)}
                   className="px-3.5 py-1.5 rounded-lg text-[12px] font-semibold text-white transition-all active:scale-[0.97]"
                   style={{ background: 'var(--s-grad-bg)' }}
-                >确认执行</button>
+                >{batch && batch.length > 1 ? `全部确认执行（${batch.length} 项）` : '确认执行'}</button>
                 <button
                   onClick={() => handleConfirm(m.id, false)}
                   className="px-3.5 py-1.5 rounded-lg text-[12px] font-medium text-ink-600 bg-ink-100 hover:bg-ink-200/70 transition-colors"
@@ -583,6 +603,28 @@ const AIChat = forwardRef(function AIChat({
     }
     return null;
   };
+
+  // 批量确认卡：多条目紧凑列表（标题 + 日期/分类）
+  function renderBatchArgs(calls) {
+    return (
+      <div className="space-y-1.5">
+        {calls.map((tc, i) => {
+          const a = tc.args || {};
+          const primary = a.title || a.content || '未命名';
+          const meta = [a.date, a.category || a.tag].filter(Boolean).join(' · ');
+          return (
+            <div key={tc.id || i} className="flex gap-2 text-[12px] leading-relaxed">
+              <span className="w-[16px] h-[16px] mt-0.5 rounded-full bg-white flex items-center justify-center text-[10px] font-semibold text-ink-500 flex-shrink-0">{i + 1}</span>
+              <span className="min-w-0">
+                <span className="block text-ink-900 break-all">{primary}</span>
+                {meta && <span className="block text-[11px] text-ink-400">{meta}</span>}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
 
   // 渲染工具参数详情（确认卡片用）
   function renderToolArgs(name, args) {

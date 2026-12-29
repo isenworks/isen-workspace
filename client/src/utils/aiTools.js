@@ -237,7 +237,7 @@ export const aiToolDefinitions = [
     type: 'function',
     function: {
       name: 'create_schedule',
-      description: '新建一条事项到工作台（日程/待办统一入口，与手动「新建事项」效果一致：出现在重点事项卡、主页今日、日历和时间线，且可点击编辑/右键删除）。有明确时间传 start_time/end_time；纯待办（无明确时间）就不要传时间字段。date 用 YYYY-MM-DD（明天/后天需按当前日期换算），默认今天。创建前先向用户确认',
+      description: '新建一条事项到工作台（日程/待办统一入口，与手动「新建事项」效果一致：出现在重点事项卡、主页今日、日历和时间线，且可点击编辑/右键删除）。有明确时间传 start_time/end_time；纯待办（无明确时间）就不要传时间字段。date 用 YYYY-MM-DD（明天/后天需按当前日期换算），默认今天。一次创建多个事项时，请在同一条回复里并行返回多个 create_schedule 调用（前端会合并为一次批量确认）',
       parameters: {
         type: 'object',
         properties: {
@@ -255,7 +255,7 @@ export const aiToolDefinitions = [
     type: 'function',
     function: {
       name: 'create_inbox',
-      description: '创建一条小记到收集箱。创建前先向用户确认',
+      description: '创建一条小记到收集箱。一次创建多条时，请在同一条回复里并行返回多个 create_inbox 调用（前端会合并为一次批量确认）',
       parameters: {
         type: 'object',
         properties: {

@@ -28,7 +28,6 @@ const ICONS = {
   check:   (<svg fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>),
   search:  (<svg fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>),
   shortcuts:(<svg fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect x="1.5" y="4" width="21" height="16" rx="2"/><path d="M6 8.5h.01M10 8.5h.01M14 8.5h.01M18 8.5h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8.5 16.5h7"/></svg>),
-  briefcase:(<svg fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16"/></svg>),
 };
 
 const NAV_MAIN = [
@@ -681,15 +680,6 @@ export default function Sidebar({ user, onLogout, onSettingsClick, onShortcutsCl
 
         {/* 底部工具栏：工具组（提醒/回收站/设置/快捷键）｜系统组（同步/退出登录）· 纯图标行，无背景容器 */}
         <div className="sb-status-bar">
-          {collapsed && (
-            <button
-              className={`sb-status-btn ${workOn ? 'on' : ''}`}
-              title={workOn ? '工作模式：个人模块已隐藏（Alt+Shift+W）' : '切换工作模式（Alt+Shift+W）'}
-              onClick={toggleWork}
-            >
-              {ICONS.briefcase}
-            </button>
-          )}
           <ReminderCenter
             user={user}
             onOpenPlan={() => onMenuChange?.('plan')}

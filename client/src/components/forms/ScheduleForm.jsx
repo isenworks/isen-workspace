@@ -220,6 +220,8 @@ export default function ScheduleForm({ initial, defaultDate, onSaved, onCancel }
       is_goal: isGoal ? 1 : 0,
       is_failed: initial?.is_failed ? 1 : 0,
       repeat_rule: isRecurring ? initial.repeat_rule : 'none',
+      // 备注：与列表/目标卡上的「备注」同源，创建时即可填写
+      note: initial?.note || '',
     };
   });
   const [cats, setCats] = useState(() => readCats());
@@ -341,6 +343,7 @@ export default function ScheduleForm({ initial, defaultDate, onSaved, onCancel }
         is_failed: form.is_failed ? 1 : 0,
         priority: form.priority,
         repeat_rule: form.repeat_rule || 'none',
+        note: form.note.trim() ? form.note.trim() : null,
       };
       let savedSchedule = null;
       if (initial?.id) {
@@ -407,6 +410,30 @@ export default function ScheduleForm({ initial, defaultDate, onSaved, onCancel }
           onChange={e => set('title', e.target.value)}
           placeholder={presetHint || ''}
           autoFocus
+        />
+      </div>
+
+      {/* 备注（可选）：与列表/目标卡上的「备注」同源，创建时即可写补充说明 */}
+      <div>
+        <label style={LABEL_STYLE}>
+          备注
+          <span style={{ fontSize: '10px', fontWeight: '500', color: '#aeaeb2', marginLeft: '4px', textTransform: 'none', letterSpacing: 0 }}>可选</span>
+        </label>
+        <textarea
+          className="form-input"
+          style={{
+            ...INPUT_STYLE,
+            minHeight: '54px',
+            lineHeight: 1.5,
+            paddingTop: '8px',
+            paddingBottom: '8px',
+            resize: 'vertical',
+          }}
+          rows={2}
+          value={form.note}
+          onChange={e => set('note', e.target.value)}
+          placeholder="补充说明，例如：用新品样品抽奖形式刺激店主做预热"
+          maxLength={500}
         />
       </div>
 

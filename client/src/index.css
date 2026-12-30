@@ -1716,3 +1716,32 @@ textarea.input { resize: vertical; line-height: 1.5; min-height: 60px; }
 /* 横向滚动但不显示滚动条（关系卡一行标签溢出时使用，避免 22px 行高被滚动条撑破） */
 .no-sb::-webkit-scrollbar { display: none; }
 .no-sb { scrollbar-width: none; -ms-overflow-style: none; }
+
+/* ===== 模板 · 活动申请 ===== */
+.tmpl-3 { display: grid; grid-template-columns: 1.05fr 1fr 0.95fr; gap: 12px; }
+.tmpl-items-head {
+  display: grid;
+  grid-template-columns: 104px 100px 128px minmax(0, 1fr);
+  gap: 10px; padding: 0 2px 6px;
+  font-size: 11px; font-weight: 600; color: var(--text-muted);
+}
+.tmpl-item {
+  display: grid;
+  grid-template-columns: 104px 100px 128px minmax(0, 1fr);
+  gap: 10px; align-items: center;
+  padding: 7px 2px;
+  border-top: 1px solid var(--ink-100);
+}
+.ti-cap { display: none; }
+@media (max-width: 760px) {
+  .tmpl-3 { grid-template-columns: 1fr; }
+  .tmpl-items-head { display: none; }
+  .tmpl-item {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 6px;
+    padding: 12px 2px;
+  }
+  .tmpl-item .ti-name { grid-column: 1 / -1; }
+  .tmpl-item .ti-purpose { grid-column: 1 / -1; }
+  .ti-cap { display: block; font-size: 10px; color: var(--text-muted); margin-bottom: 3px; }
+}

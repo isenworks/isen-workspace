@@ -30,6 +30,7 @@ import { useWorkMode, isWorkMode, WORK_HIDDEN_MENUS } from '../utils/workMode.js
 //     HabitForm/BookForm/KrForm/MilestoneForm/AbilityForm 被 AnnualPlan 静态引用（随其加载），懒加载无收益故保留静态
 // 全部走 lazyRetry 包装：部署换 hash 后旧标签页拉不到旧分包时自动整页刷新自愈
 const CalendarPage = lazyRetry(() => import('./CalendarPage.jsx'));
+const TemplatesPage = lazyRetry(() => import('./TemplatesPage.jsx'));
 const HomePage = lazyRetry(() => import('./HomePage.jsx'));
 const RecycleBinPage = lazyRetry(() => import('./RecycleBinPage.jsx'));
 const KnowledgeBasePage = lazyRetry(() => import('./KnowledgeBasePage.jsx'));
@@ -712,6 +713,10 @@ export default function Workspace({ user: propUser }) {
         <AIAssistantPage />
       ) : effectiveMenu === 'recycle' ? (
         <RecycleBinPage />
+      ) : effectiveMenu === 'templates' ? (
+        <div className="flex-1 min-w-0 md:h-[calc(100vh-48px)] min-h-0 flex flex-col">
+          <TemplatesPage />
+        </div>
       ) : effectiveMenu === 'calendar' ? (
         <div className="flex-1 min-w-0">
           <CalendarPage

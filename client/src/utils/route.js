@@ -6,7 +6,7 @@
  *    由 App.jsx 精确匹配处理，不走本模块；本模块只认带斜杠的 #/…
  * ============================================================ */
 
-export const MENUS = ['home', 'plan', 'calendar', 'annual', 'inbox', 'knowledge', 'ai', 'recycle'];
+export const MENUS = ['home', 'plan', 'calendar', 'templates', 'annual', 'inbox', 'knowledge', 'ai', 'recycle'];
 
 export const ANNUAL_VIEWS = ['overview', 'energy', 'cognition', 'ability', 'work', 'finance', 'life'];
 

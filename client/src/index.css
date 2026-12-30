@@ -913,11 +913,11 @@ html.work-mode .home-growth { display: none !important; }
 .sb-collapse-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; border-radius: 7px;
-  background: transparent; color: var(--ink-500, #8e8e93);
+  background: transparent; color: var(--text-3);
   border: none; padding: 0; cursor: pointer; flex-shrink: 0;
   transition: background .15s ease, color .15s ease;
 }
-.sb-collapse-btn:hover { background: rgba(120,120,128,0.14); color: #1c1c1e; }
+.sb-collapse-btn:hover { background: rgba(120,120,128,0.14); color: var(--text-1); }
 .sb-collapse-btn svg { width: 14px; height: 14px; }
 
 /* 折叠态整体：64px 宽，仅保留头像 + 图标导航 + 底部竖排状态钮 */
@@ -930,10 +930,10 @@ html.work-mode .home-growth { display: none !important; }
   display: flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; margin: 8px auto 0; padding: 0;
   border: none; border-radius: 8px; background: transparent;
-  color: var(--ink-500, #8e8e93); cursor: pointer;
+  color: var(--text-3); cursor: pointer;
   transition: background .15s ease, color .15s ease;
 }
-.sb-mode-icon:hover { background: rgba(120,120,128,0.12); color: #1c1c1e; }
+.sb-mode-icon:hover { background: rgba(120,120,128,0.12); color: var(--text-1); }
 .sb-mode-icon svg { width: 15px; height: 15px; }
 html.work-mode .sb-mode-icon { color: var(--s-main); background: rgba(120,120,128,0.10); }
 /* 导航项：隐藏文字标题（sb-nav-label 同时覆盖主/次导航的标题容器，含收集箱计数），

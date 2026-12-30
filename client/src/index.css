@@ -720,23 +720,17 @@ body {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sb-line-greet .sb-greet > span:last-child { flex-shrink: 0; }
-/* 工作模式切换：两段式，常驻可见；选中段白底浮起，未选中透明 */
-.sb-mode-switch {
-  display: inline-flex; gap: 2px; padding: 2px; flex-shrink: 0;
-  background: rgba(120,120,128,0.10); border-radius: 7px;
+/* 个人/工作切换：图标按钮（人像=个人，公文包=工作），把整行宽度让给问候语 */
+.sb-mode-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0; flex-shrink: 0;
+  border: none; border-radius: 6px; background: transparent;
+  color: var(--text-3); cursor: pointer;
+  transition: background .15s ease, color .15s ease;
 }
-.sb-mode-switch button {
-  min-width: 28px; padding: 2px 5px; border: none; border-radius: 5px;
-  background: transparent; color: var(--text-3);
-  font-size: 11px; font-weight: 500; line-height: 16px;
-  cursor: pointer; transition: background .12s, color .12s, box-shadow .12s;
-}
-.sb-mode-switch button:hover { color: var(--text-1); }
-.sb-mode-switch button.on {
-  background: var(--surface-card); color: var(--text-1); font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-}
-html.work-mode .sb-mode-switch button.on { color: var(--s-main); }
+.sb-mode-btn:hover { background: rgba(120,120,128,0.12); color: var(--text-1); }
+.sb-mode-btn.on { color: var(--s-main); background: rgba(120,120,128,0.10); }
+.sb-mode-btn svg { width: 14px; height: 14px; }
 /* 工作模式：首页成长层（精力/知力/能力/工作/关系）整块隐藏，数据保留 */
 html.work-mode .home-growth { display: none !important; }
 .sb-search {

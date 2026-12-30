@@ -477,7 +477,7 @@ export default function Sidebar({ user, onLogout, onSettingsClick, onShortcutsCl
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
                 </button>
               </div>
-              {/* 第二行：问候语与「个人/工作」切换对齐 */}
+              {/* 第二行：问候语与「个人/工作」图标切换对齐 */}
               <div className="sb-line sb-line-greet">
                 <div className="sb-greet truncate">
                   <span>{formatGreeting(now)}</span>
@@ -485,20 +485,25 @@ export default function Sidebar({ user, onLogout, onSettingsClick, onShortcutsCl
                     {now.getHours() < 11 ? '☕️' : now.getHours() < 14 ? '🌞' : now.getHours() < 18 ? '✨' : '🌙'}
                   </span>
                 </div>
-                <div className="sb-mode-switch" role="group" aria-label="个人 / 工作模式切换">
-                  <button
-                    type="button"
-                    className={!workOn ? 'on' : ''}
-                    title="个人模式：展示全部模块"
-                    onClick={() => { if (workOn) toggleWork(); }}
-                  >个人</button>
-                  <button
-                    type="button"
-                    className={workOn ? 'on' : ''}
-                    title="工作模式：隐藏个人模块（Alt+Shift+W）"
-                    onClick={() => { if (!workOn) toggleWork(); }}
-                  >工作</button>
-                </div>
+                <button
+                  type="button"
+                  className={`sb-mode-btn${workOn ? ' on' : ''}`}
+                  aria-label={workOn ? '切回个人模式' : '进入工作模式'}
+                  title={workOn ? '工作模式 · 点击切回个人（Alt+Shift+W）' : '个人模式 · 点击进入工作模式（Alt+Shift+W）'}
+                  onClick={toggleWork}
+                >
+                  {workOn ? (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="7" width="18" height="13" rx="2" />
+                      <path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="8" r="3.5" />
+                      <path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7" />
+                    </svg>
+                  )}
+                </button>
               </div>
             </div>
           )}

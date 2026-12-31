@@ -1718,6 +1718,79 @@ textarea.input { resize: vertical; line-height: 1.5; min-height: 60px; }
 .no-sb { scrollbar-width: none; -ms-overflow-style: none; }
 
 /* ===== 模板 · 活动申请 ===== */
+/* 左侧模板栏：模板列表 + 最近申请 + 新建 */
+.tmpl-rail {
+  width: 196px; flex-shrink: 0; height: 100%;
+  display: flex; flex-direction: column;
+  padding: 18px 10px;
+  border-right: 1px solid var(--ink-100);
+  overflow-y: auto;
+}
+.tmpl-rail-title {
+  font-size: 13.5px; font-weight: 700; color: var(--text-1);
+  padding: 0 8px; letter-spacing: .01em;
+}
+.tmpl-rail-sec {
+  font-size: 10.5px; font-weight: 600; color: var(--text-muted);
+  letter-spacing: .05em; padding: 14px 8px 5px;
+}
+.tmpl-rail-item {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  padding: 7px 8px; border: none; border-radius: 8px;
+  background: rgba(var(--s-rgb),0.10); color: var(--s-main);
+  font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left;
+}
+.tmpl-rail-recent { display: flex; flex-direction: column; gap: 1px; }
+.tmpl-rail-recent-item {
+  display: flex; flex-direction: column; gap: 1px; width: 100%;
+  padding: 6px 8px; border: none; border-radius: 7px;
+  background: transparent; text-align: left; cursor: pointer;
+  transition: background .15s ease;
+}
+.tmpl-rail-recent-item:hover { background: rgba(120,120,128,0.08); }
+.tmpl-rail-recent-item.on { background: rgba(var(--s-rgb),0.08); }
+.tmpl-rail-recent-item .n {
+  font-size: 11.5px; font-weight: 500; color: var(--text-1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tmpl-rail-recent-item .m { font-size: 10px; color: var(--text-muted); }
+.tmpl-rail-empty { font-size: 10.5px; color: var(--text-muted); padding: 4px 8px 0; line-height: 1.5; }
+.tmpl-rail-foot { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+.tmpl-rail-new {
+  width: 100%; padding: 8px; cursor: pointer;
+  border: 1px dashed rgba(var(--s-rgb),0.4); border-radius: 8px;
+  background: rgba(var(--s-rgb),0.05); color: var(--s-main);
+  font-size: 12px; font-weight: 600;
+  transition: background .15s ease;
+}
+.tmpl-rail-new:hover { background: rgba(var(--s-rgb),0.10); }
+.tmpl-rail-link {
+  border: none; background: transparent; color: var(--text-muted);
+  font-size: 11px; padding: 4px; cursor: pointer;
+}
+.tmpl-rail-link:hover { color: var(--text-1); }
+
+.tmpl-head { display: flex; align-items: center; gap: 10px; padding: 0 2px 8px; }
+.tmpl-head-actions { margin-left: auto; display: none; gap: 8px; }
+.tmpl-status {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 2px 12px;
+  font-size: 11.5px; font-weight: 600; color: var(--text-muted);
+}
+.tmpl-status-bar {
+  width: 120px; height: 4px; border-radius: 99px;
+  background: rgba(120,120,128,0.18); overflow: hidden; flex-shrink: 0;
+}
+.tmpl-status-bar i {
+  display: block; height: 100%; border-radius: 99px;
+  background: var(--s-main); transition: width .2s;
+}
+
+@media (max-width: 1180px) {
+  .tmpl-rail { display: none; }
+  .tmpl-head-actions { display: flex; }
+}
+
 /* 二、三两张卡并排：明细更宽，补充说明等高填充 */
 .tmpl-split {
   display: grid;

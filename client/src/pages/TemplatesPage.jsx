@@ -520,56 +520,65 @@ export default function TemplatesPage() {
     : '尚未保存';
 
   return (
-    <div ref={scrollRef} className="flex-1 min-w-0 h-full overflow-y-auto">
-      <div style={{ maxWidth: 1000, margin: '0 auto', padding: '18px 18px 28px' }}>
-        {/* 页头 */}
-        <div className="glass-card rounded-2xl" style={{ padding: '15px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ width: 5, height: 20, borderRadius: 99, background: 'var(--s-grad-bg)', flexShrink: 0 }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: '15.5px', fontWeight: 700, color: 'var(--text-1)', lineHeight: 1.1 }}>模板</div>
-            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: 3 }}>
-              高频填写的内容存成模板，下次直接复用
+    <div className="flex-1 min-w-0 h-full flex" style={{ minHeight: 0 }}>
+      {/* 左侧模板栏 */}
+      <aside className="tmpl-rail">
+        <div className="tmpl-rail-title">模板</div>
+
+        <div className="tmpl-rail-sec">当前模板</div>
+        <button type="button" className="tmpl-rail-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="8" y1="13" x2="16" y2="13" />
+            <line x1="8" y1="17" x2="13" y2="17" />
+          </svg>
+          {TEMPLATE.name}
+        </button>
+
+        <div className="tmpl-rail-sec">最近申请{records.length ? ` · ${records.length}` : ''}</div>
+        <div className="tmpl-rail-recent">
+          {historySorted.slice(0, 6).map(r => (
+            <button
+              key={r.id}
+              type="button"
+              className={`tmpl-rail-recent-item ${editingId === r.id ? 'on' : ''}`}
+              onClick={() => loadRecord(r)}
+              title={`${r.channel || '未命名'} · ${shortDate(r.date)}`}
+            >
+              <span className="n">{r.channel || '未命名'} · {shortDate(r.date)}</span>
+              <span className="m">费比 {Number(r.ratio || 0).toFixed(2)}%</span>
+            </button>
+          ))}
+          {records.length === 0 && <div className="tmpl-rail-empty">还没有保存过申请</div>}
+        </div>
+
+        <div className="tmpl-rail-foot">
+          <button type="button" className="tmpl-rail-new" onClick={newDraft}>+ 新建申请</button>
+          <button type="button" className="tmpl-rail-link" onClick={() => setHistoryOpen(true)}>全部历史</button>
+        </div>
+      </aside>
+
+      {/* 表单区 */}
+      <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto">
+        <div style={{ maxWidth: 1000, margin: '0 auto', padding: '18px 18px 28px' }}>
+          <div className="tmpl-head">
+            <div style={{ fontSize: '15.5px', fontWeight: 700, color: 'var(--text-1)' }}>活动申请</div>
+            <div className="tmpl-head-actions">
+              <button type="button" style={BTN_GHOST} onClick={() => setHistoryOpen(true)}>
+                历史记录{records.length ? ` · ${records.length}` : ''}
+              </button>
+              <button type="button" style={BTN_GHOST} onClick={newDraft}>新建</button>
             </div>
           </div>
-          <button type="button" style={BTN_GHOST} onClick={() => setHistoryOpen(true)}>
-            历史记录{records.length ? ` · ${records.length}` : ''}
-          </button>
-          <button type="button" style={BTN_GHOST} onClick={newDraft}>新建</button>
-        </div>
 
-        {/* 模板切换（当前仅活动申请，后续模板在此扩展） */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 2px 10px', flexWrap: 'wrap', rowGap: 6 }}>
-          <span style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            padding: '5px 12px', borderRadius: 999,
-            background: 'rgba(var(--s-rgb),0.10)', color: 'var(--s-main)',
-            fontSize: '12px', fontWeight: 700,
-          }}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="8" y1="13" x2="16" y2="13" />
-              <line x1="8" y1="17" x2="13" y2="17" />
-            </svg>
-            {TEMPLATE.name}
-          </span>
-          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{TEMPLATE.desc}</span>
-          <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-              已填 {doneCount}/{checks.length}{firstMissing ? ` · 还差${firstMissing.label}` : ' · 可复制'}
-            </span>
-            <span style={{ width: 64, height: 4, borderRadius: 99, background: 'rgba(120,120,128,0.18)', overflow: 'hidden', flexShrink: 0 }}>
-              <span style={{
-                display: 'block', height: '100%', borderRadius: 99,
-                width: `${(doneCount / checks.length) * 100}%`,
-                background: 'var(--s-main)', transition: 'width .2s',
-              }} />
-            </span>
-          </span>
-        </div>
+          <div className="tmpl-status">
+            <span>已填 {doneCount}/{checks.length}{firstMissing ? ` · 还差${firstMissing.label}` : ' · 可复制'}</span>
+            <span className="tmpl-status-bar"><i style={{ width: `${(doneCount / checks.length) * 100}%` }} /></span>
+          </div>
 
-        {/* 表单：三张卡 */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* 表单：三张卡 */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
           {/* 一、基础信息 */}
           <div className="glass-card rounded-2xl" style={{ padding: '16px 18px' }}>
@@ -905,6 +914,7 @@ export default function TemplatesPage() {
           </button>
         </div>
       </Modal>
+      </div>
     </div>
   );
 }

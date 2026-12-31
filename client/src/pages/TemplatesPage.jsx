@@ -6,7 +6,7 @@ import { cloudPush, cloudPull } from '../utils/cloudKV.js';
 /* ============================================================
    模板 · 活动申请（P0 + P1）
    - 固定文案 + 可变字段（渠道/日期/资源位/目标/费率/说明）
-   - 金额强制 = 活动目标 × 费率（按百元取整），费用预估与费比自动推导
+   - 金额强制 = 活动目标 × 费率（四舍五入到元），费用预估与费比自动推导
    - 保存历史（本地 + cloudKV 镜像），支持载入、复用为新申请、文本预览
    - 复制：严格按申请单纯文本格式输出
    ============================================================ */
@@ -95,9 +95,10 @@ function noteOf(rec) {
   return [n.ratio, n.commission, n.goods].filter(x => x && String(x).trim()).join('\n');
 }
 
-function roundHundred(n) {
+/* 金额四舍五入到元（不做百元取整，保证每行都能用计算器复算） */
+function roundYuan(n) {
   if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.round(n / 100) * 100;
+  return Math.round(n);
 }
 function fmtInt(n) {
   const v = Number(n) || 0;
@@ -118,12 +119,12 @@ function shortDate(iso) {
   return m && d ? `${m}月${d}日` : iso;
 }
 
-/* 金额推导：目标 × 费率，按百元取整 */
+/* 金额推导：目标 × 费率（四舍五入到元） */
 function computeAmounts(target, rates) {
   const t = Number(target) || 0;
   const out = {};
   for (const it of ITEMS) {
-    out[it.key] = roundHundred(t * (Number(rates?.[it.key]) || 0) / 100);
+    out[it.key] = roundYuan(t * (Number(rates?.[it.key]) || 0) / 100);
   }
   const total = ITEMS.reduce((s, it) => s + out[it.key], 0);
   const ratio = t > 0 ? (total / t) * 100 : 0;
@@ -755,7 +756,7 @@ export default function TemplatesPage() {
               </span>
             </div>
             <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: 6 }}>
-              预估金额 = 活动目标 × 费率，按百元取整
+              预估金额 = 活动目标 × 费率（四舍五入到元）
             </div>
           </div>
 

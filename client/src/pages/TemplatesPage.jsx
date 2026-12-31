@@ -78,6 +78,7 @@ function readLastSaved() {
 
 function emptyForm() {
   return {
+    title: '',
     channel: '',
     date: '',
     slot: '',
@@ -368,8 +369,11 @@ export default function TemplatesPage() {
   }
 
   function currentRecord() {
+    const ch = normalizeChannel(form.channel).trim();
+    const auto = `${ch || '未命名'} · ${shortDate(form.date) || '无日期'}`;
     return {
-      channel: normalizeChannel(form.channel).trim(),
+      title: form.title.trim() || auto,
+      channel: ch,
       date: form.date,
       slot: form.slot.trim(),
       target: Number(form.target) || 0,
@@ -435,6 +439,7 @@ export default function TemplatesPage() {
   function loadRecord(rec) {
     const blank = emptyForm();
     setForm({
+      title: rec.title || '',
       channel: normalizeChannel(rec.channel),
       date: rec.date || blank.date,
       slot: normalizeSlot(rec.slot) || blank.slot,
@@ -454,6 +459,7 @@ export default function TemplatesPage() {
   function duplicateRecord(rec) {
     const blank = emptyForm();
     setForm({
+      title: rec.title || '',
       channel: normalizeChannel(rec.channel),
       date: blank.date,
       slot: normalizeSlot(rec.slot) || blank.slot,
@@ -601,13 +607,13 @@ export default function TemplatesPage() {
                 onClick={() => loadRecord(r)}
                 className="flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-lg cursor-pointer transition-colors text-left"
                 style={on ? { background: 'rgba(var(--s-rgb),0.08)' } : undefined}
-                title={`${r.channel || '未命名'} · ${shortDate(r.date) || '无日期'}`}
+                title={`${r.title || r.channel || '未命名'} · ${shortDate(r.date) || '无日期'}`}
               >
                 <span
                   className={`flex-1 min-w-0 text-[13px] truncate ${on ? 'font-semibold' : ''}`}
                   style={{ color: on ? 'var(--s-main)' : 'var(--text-1)' }}
                 >
-                  {r.channel || '未命名'} · {shortDate(r.date) || '无日期'}
+                  {r.title || `${r.channel || '未命名'} · ${shortDate(r.date) || '无日期'}`}
                 </span>
                 <span className="text-[11px] text-ink-300 tabular-nums flex-shrink-0">{Number(r.ratio || 0).toFixed(2)}%</span>
               </button>
@@ -646,7 +652,13 @@ export default function TemplatesPage() {
               <polyline points="14 2 14 8 20 8" />
             </svg>
           </span>
-          <span className="text-[13.5px] font-semibold text-ink-900 truncate flex-shrink-0">{TEMPLATE.name}</span>
+          <input
+            className="tmpl-title-input flex-1 min-w-0 text-[13.5px] font-semibold"
+            value={form.title}
+            onChange={e => setField('title', e.target.value)}
+            placeholder={`${TEMPLATE.name}（点击可重命名）`}
+            title="点击可重命名这份申请"
+          />
           <span className="text-[11px] text-ink-300 tabular-nums flex-shrink-0 hidden sm:inline">
             已填 {doneCount}/{checks.length}{firstMissing ? ` · 还差${firstMissing.label}` : ' · 可复制'}
           </span>
@@ -937,7 +949,7 @@ export default function TemplatesPage() {
                   style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer' }}
                 >
                   <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {r.channel || '未命名渠道'} · {shortDate(r.date)}
+                    {r.title || `${r.channel || '未命名'} · ${shortDate(r.date)}`}
                   </div>
                   <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: 2 }}>
                     目标 {Number(targetWanOf(r)) || 0}万 · 费用 {fmtInt(r.total)} · 费比 {Number(r.ratio || 0).toFixed(2)}%

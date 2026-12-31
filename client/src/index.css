@@ -1722,6 +1722,25 @@ textarea.input { resize: vertical; line-height: 1.5; min-height: 60px; }
 .tmpl-side { width: 236px; flex-shrink: 0; }
 .tmpl-head-actions { display: none; }
 
+/* 申请标题：常态无框、hover 浅底、聚焦白底品牌描边（与知识库文档标题同一手感） */
+.tmpl-title-input {
+  padding: 3px 7px;
+  margin-left: -7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-1);
+  outline: none;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.tmpl-title-input::placeholder { color: var(--text-muted); font-weight: 500; }
+.tmpl-title-input:hover { background: rgba(0,0,0,0.035); }
+.tmpl-title-input:focus {
+  background: var(--surface-card);
+  border-color: rgba(var(--s-rgb),0.55);
+  box-shadow: 0 0 0 3px rgba(var(--s-rgb),0.10);
+}
+
 .tmpl-status-bar {
   width: 96px; height: 4px; border-radius: 99px;
   background: rgba(120,120,128,0.18); overflow: hidden; flex-shrink: 0;

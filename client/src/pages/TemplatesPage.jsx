@@ -661,6 +661,8 @@ export default function TemplatesPage() {
             </div>
           </div>
 
+          <div className="tmpl-split">
+
           {/* 二、费用明细 */}
           <div className="glass-card rounded-2xl" style={{ padding: '16px 18px' }}>
             <SectionTitle index="二" right={<>{rateDone}/5</>}>费用明细</SectionTitle>
@@ -749,16 +751,17 @@ export default function TemplatesPage() {
           </div>
 
           {/* 三、补充说明 */}
-          <div className="glass-card rounded-2xl" style={{ padding: '16px 18px' }}>
+          <div className="glass-card rounded-2xl" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column' }}>
             <SectionTitle index="三" right="选填">补充说明</SectionTitle>
             <textarea
               style={{
                 ...INPUT,
-                minHeight: 72,
-                lineHeight: 1.6,
-                resize: 'vertical',
-                paddingTop: 8,
-                paddingBottom: 8,
+                flex: 1,
+                minHeight: 140,
+                lineHeight: 1.7,
+                resize: 'none',
+                paddingTop: 10,
+                paddingBottom: 10,
                 ...(String(form.note).trim()
                   ? {}
                   : EMPTY_REQUIRED),
@@ -768,6 +771,7 @@ export default function TemplatesPage() {
               onChange={e => setNote(e.target.value)}
               placeholder="费比说明、翻倍佣金、货盘等，可自由填写；留空则复制时不展示本节"
             />
+          </div>
           </div>
         </div>
 

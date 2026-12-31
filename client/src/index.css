@@ -1718,6 +1718,16 @@ textarea.input { resize: vertical; line-height: 1.5; min-height: 60px; }
 .no-sb { scrollbar-width: none; -ms-overflow-style: none; }
 
 /* ===== 模板 · 活动申请 ===== */
+/* 二、三两张卡并排：明细更宽，补充说明等高填充 */
+.tmpl-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+@media (max-width: 900px) {
+  .tmpl-split { grid-template-columns: 1fr; }
+}
 .tmpl-3 { display: grid; grid-template-columns: 1.05fr 1fr 0.95fr; gap: 12px; }
 .tmpl-g2 { display: grid; grid-template-columns: 1fr 1.35fr; gap: 12px; }
 .tmpl-items-head {

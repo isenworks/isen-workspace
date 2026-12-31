@@ -119,9 +119,9 @@ function shortDate(iso) {
   return m && d ? `${m}月${d}日` : iso;
 }
 
-/* 金额推导：目标 × 费率（四舍五入到元） */
-function computeAmounts(target, rates) {
-  const t = Number(target) || 0;
+/* 金额推导：目标（万元）× 费率（四舍五入到元） */
+function computeAmounts(targetWan, rates) {
+  const t = (Number(targetWan) || 0) * 10000;
   const out = {};
   for (const it of ITEMS) {
     out[it.key] = roundYuan(t * (Number(rates?.[it.key]) || 0) / 100);
@@ -131,13 +131,21 @@ function computeAmounts(target, rates) {
   return { amounts: out, total, ratio };
 }
 
+/* 活动目标统一按「万元」记录；旧记录存的是元，读入时自动换算 */
+function targetWanOf(rec) {
+  const n = Number(rec?.target) || 0;
+  if (!n) return '';
+  return String(rec?.tUnit === 'wan' ? n : n / 10000);
+}
+
 /* 生成申请单纯文本（格式固定；选填项为空时整段省略） */
 function buildText(rec) {
-  const { amounts, total, ratio } = computeAmounts(rec.target, rec.rates);
+  const wan = targetWanOf(rec);
+  const { amounts, total, ratio } = computeAmounts(wan, rec.rates);
   const lines = [
     '一、基础信息',
     `1、${channelLabel(rec.channel)} ${dateCN(rec.date)} ${slotLabel(rec.slot)}`,
-    `2、活动目标：${Number(rec.target) || 0}，费用预估：${total}，费比：${ratio.toFixed(2)}%`,
+    `2、活动目标：${wan ? `${Number(wan)}万` : 0}，费用预估：${total}，费比：${ratio.toFixed(2)}%`,
   ];
   if (String(rec.reason || '').trim()) lines.push(`3、申请事由：${String(rec.reason).trim()}`);
   lines.push(
@@ -197,6 +205,10 @@ const EMPTY_REQUIRED = {
   borderWidth: '1.5px',
   borderColor: 'rgba(var(--s-rgb),0.55)',
   background: 'rgba(var(--s-rgb),0.045)',
+};
+/* 已填状态：极浅灰底（面积信号比 1px 描边更易扫读），与未填的浅蓝底形成两种状态 */
+const FILLED = {
+  background: 'rgba(120,120,128,0.055)',
 };
 const BTN_GHOST = {
   padding: '7px 14px',
@@ -292,9 +304,14 @@ export default function TemplatesPage() {
       if (d?.form) {
         const base = emptyForm();
         const { notes: legacyNotes, ...rest } = d.form;
+        /* 旧草稿的活动目标存的是元，换算成万 */
+        const target = d.tUnit === 'wan'
+          ? rest.target
+          : (Number(rest.target) ? String(Number(rest.target) / 10000) : '');
         setForm({
           ...base,
           ...rest,
+          target,
           note: typeof d.form.note === 'string' ? d.form.note : noteOf({ notes: legacyNotes }),
           rates: { ...base.rates, ...(d.form.rates || {}) },
         });
@@ -332,7 +349,7 @@ export default function TemplatesPage() {
   useEffect(() => {
     if (!dirtyRef.current) return;
     const t = setTimeout(() => {
-      try { localStorage.setItem(DRAFT_KEY(), JSON.stringify({ form, editingId })); } catch { /* ignore */ }
+      try { localStorage.setItem(DRAFT_KEY(), JSON.stringify({ form, editingId, tUnit: 'wan' })); } catch { /* ignore */ }
     }, 400);
     return () => clearTimeout(t);
   }, [form, editingId]);
@@ -356,6 +373,7 @@ export default function TemplatesPage() {
       date: form.date,
       slot: form.slot.trim(),
       target: Number(form.target) || 0,
+      tUnit: 'wan',
       rates: Object.fromEntries(ITEMS.map(it => [it.key, Number(form.rates[it.key]) || 0])),
       reason: form.reason.trim(),
       note: form.note.trim(),
@@ -420,7 +438,7 @@ export default function TemplatesPage() {
       channel: normalizeChannel(rec.channel),
       date: rec.date || blank.date,
       slot: normalizeSlot(rec.slot) || blank.slot,
-      target: rec.target ? String(rec.target) : '',
+      target: targetWanOf(rec),
       rates: Object.fromEntries(ITEMS.map(it => [it.key, rec.rates?.[it.key] != null ? String(rec.rates[it.key]) : ''])),
       reason: rec.reason || '',
       note: noteOf(rec),
@@ -439,7 +457,7 @@ export default function TemplatesPage() {
       channel: normalizeChannel(rec.channel),
       date: blank.date,
       slot: normalizeSlot(rec.slot) || blank.slot,
-      target: rec.target ? String(rec.target) : '',
+      target: targetWanOf(rec),
       rates: Object.fromEntries(ITEMS.map(it => [it.key, rec.rates?.[it.key] != null ? String(rec.rates[it.key]) : ''])),
       reason: rec.reason || '',
       note: noteOf(rec),
@@ -643,7 +661,7 @@ export default function TemplatesPage() {
           </div>
         </div>
 
-        <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
+        <div ref={scrollRef} className="tmpl-form flex-1 min-h-0 overflow-y-auto">
         <div style={{ maxWidth: 960, margin: '0 auto', padding: '16px 20px 20px' }}>
 
           {/* 一、基础信息 */}
@@ -653,7 +671,7 @@ export default function TemplatesPage() {
               right={<>{baseDone}/4 {baseDone === 4 ? <CheckMark /> : null}</>}
             >基础信息</SectionTitle>
 
-            <div className="tmpl-3">
+            <div className="tmpl-4">
               <div>
                 <label style={LABEL}>渠道</label>
                 <div style={{ display: 'flex', gap: 6 }}>
@@ -661,7 +679,7 @@ export default function TemplatesPage() {
                     style={{
                       ...INPUT, flex: 1, minWidth: 0,
                       color: form.channel ? 'var(--text-1)' : 'var(--text-muted)',
-                      ...(form.channel ? {} : EMPTY_REQUIRED),
+                      ...(form.channel ? FILLED : EMPTY_REQUIRED),
                     }}
                     value={form.channel}
                     onChange={e => setField('channel', e.target.value)}
@@ -683,7 +701,7 @@ export default function TemplatesPage() {
                   style={{
                     ...INPUT,
                     color: form.date ? 'var(--text-1)' : 'var(--text-muted)',
-                    ...(form.date ? {} : EMPTY_REQUIRED),
+                    ...(form.date ? FILLED : EMPTY_REQUIRED),
                   }}
                   type="date"
                   value={form.date}
@@ -696,7 +714,7 @@ export default function TemplatesPage() {
                   style={{
                     ...INPUT,
                     color: form.slot ? 'var(--text-1)' : 'var(--text-muted)',
-                    ...(form.slot ? {} : EMPTY_REQUIRED),
+                    ...(form.slot ? FILLED : EMPTY_REQUIRED),
                   }}
                   value={form.slot}
                   onChange={e => setField('slot', e.target.value)}
@@ -705,34 +723,43 @@ export default function TemplatesPage() {
                   {slotOptions.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
-            </div>
-
-            <div className="tmpl-g2" style={{ marginTop: 12 }}>
               <div>
                 <label style={LABEL}>活动目标</label>
-                <input
-                  style={{
-                    ...INPUT,
-                    ...(String(form.target).trim() ? {} : EMPTY_REQUIRED),
-                  }}
-                  inputMode="numeric"
-                  value={form.target}
-                  onChange={e => setField('target', e.target.value.replace(/[^\d]/g, ''))}
-                  placeholder="如：600000"
-                />
+                <div style={{ position: 'relative' }}>
+                  <input
+                    style={{
+                      ...INPUT,
+                      paddingRight: 26,
+                      ...(String(form.target).trim() ? FILLED : EMPTY_REQUIRED),
+                    }}
+                    inputMode="decimal"
+                    value={form.target}
+                    onChange={e => {
+                      const v = e.target.value.replace(/[^\d.]/g, '');
+                      const parts = v.split('.');
+                      setField('target', parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : v);
+                    }}
+                    placeholder="如：60"
+                  />
+                  <span style={{
+                    position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                    fontSize: '11px', color: 'var(--text-muted)', pointerEvents: 'none',
+                  }}>万</span>
+                </div>
               </div>
-              <div>
-                <label style={LABEL}>申请事由<span style={{ marginLeft: 6, fontSize: 10, fontWeight: 500, color: 'var(--text-muted)', background: 'rgba(120,120,128,0.12)', borderRadius: 4, padding: '0 5px' }}>选填</span></label>
-                <input
-                  style={{
-                    ...INPUT,
-                    ...(String(form.reason).trim() ? {} : EMPTY_REQUIRED),
-                  }}
-                  value={form.reason}
-                  onChange={e => setField('reason', e.target.value)}
-                  placeholder="一行说明申请目的，留空则不写入"
-                />
-              </div>
+            </div>
+
+            <div style={{ marginTop: 12 }}>
+              <label style={LABEL}>申请事由<span style={{ marginLeft: 6, fontSize: 10, fontWeight: 500, color: 'var(--text-muted)', background: 'rgba(120,120,128,0.12)', borderRadius: 4, padding: '0 5px' }}>选填</span></label>
+              <input
+                style={{
+                  ...INPUT,
+                  ...(String(form.reason).trim() ? FILLED : EMPTY_REQUIRED),
+                }}
+                value={form.reason}
+                onChange={e => setField('reason', e.target.value)}
+                placeholder="一行说明申请目的，留空则不写入"
+              />
             </div>
           </div>
 
@@ -750,7 +777,7 @@ export default function TemplatesPage() {
               <div style={{ padding: '0 14px' }}>
                 <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>活动目标</div>
                 <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums' }}>
-                  {fmtInt(Number(form.target) || 0)}
+                  {Number(form.target) ? `${Number(form.target)}万` : '0'}
                 </div>
               </div>
               <div style={{ padding: '0 14px', borderLeft: '1px solid var(--ink-100)' }}>
@@ -790,7 +817,7 @@ export default function TemplatesPage() {
                         fontSize: '12.5px',
                         textAlign: 'right',
                         ...(String(form.rates[it.key] || '').trim()
-                          ? {}
+                          ? FILLED
                           : EMPTY_REQUIRED),
                       }}
                       inputMode="decimal"
@@ -838,7 +865,7 @@ export default function TemplatesPage() {
                 paddingTop: 10,
                 paddingBottom: 10,
                 ...(String(form.note).trim()
-                  ? {}
+                  ? FILLED
                   : EMPTY_REQUIRED),
               }}
               rows={3}
@@ -913,7 +940,7 @@ export default function TemplatesPage() {
                     {r.channel || '未命名渠道'} · {shortDate(r.date)}
                   </div>
                   <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: 2 }}>
-                    目标 {fmtInt(r.target)} · 费用 {fmtInt(r.total)} · 费比 {Number(r.ratio || 0).toFixed(2)}%
+                    目标 {Number(targetWanOf(r)) || 0}万 · 费用 {fmtInt(r.total)} · 费比 {Number(r.ratio || 0).toFixed(2)}%
                   </div>
                 </button>
                 <button

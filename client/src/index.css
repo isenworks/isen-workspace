@@ -1751,8 +1751,24 @@ textarea.input { resize: vertical; line-height: 1.5; min-height: 60px; }
   .tmpl-split { grid-template-columns: 1fr; }
   .tmpl-split > :last-child { padding-left: 0; border-left: none; }
 }
-.tmpl-3 { display: grid; grid-template-columns: 1.05fr 1fr 0.95fr; gap: 12px; }
-.tmpl-g2 { display: grid; grid-template-columns: 1fr 1.35fr; gap: 12px; }
+/* 已填 = 极浅灰底；聚焦时回到白底 + 品牌描边，避免灰色被误读成「禁用」 */
+.tmpl-form input:focus,
+.tmpl-form select:focus,
+.tmpl-form textarea:focus {
+  background: var(--surface-card) !important;
+  border-color: rgba(var(--s-rgb),0.55) !important;
+  box-shadow: 0 0 0 3px rgba(var(--s-rgb),0.10) !important;
+}
+
+/* 基础信息首行四项：渠道 / 活动日期 / 资源位 / 活动目标（带「万」单位，最窄） */
+.tmpl-4 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.8fr);
+  gap: 12px;
+}
+@media (max-width: 1020px) {
+  .tmpl-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .tmpl-items-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 86px 110px;
@@ -1769,8 +1785,7 @@ textarea.input { resize: vertical; line-height: 1.5; min-height: 60px; }
 .tmpl-item .ti-name { min-width: 0; }
 .ti-cap { display: none; }
 @media (max-width: 760px) {
-  .tmpl-3 { grid-template-columns: 1fr; }
-  .tmpl-g2 { grid-template-columns: 1fr; }
+  .tmpl-4 { grid-template-columns: 1fr; }
   .tmpl-items-head { display: none; }
   .tmpl-item {
     grid-template-columns: 1fr 1fr;

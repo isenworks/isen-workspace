@@ -398,11 +398,11 @@ export default function TemplateShell({ templates }) {
             上次保存：{lastSavedText}
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" style={BTN_GHOST} onClick={save} disabled={busy}>
-              保存
-            </button>
-            <button type="button" style={{ ...BTN_PRIMARY, opacity: busy ? 0.6 : 1 }} onClick={copyCurrent} disabled={busy}>
+            <button type="button" style={BTN_GHOST} onClick={copyCurrent} disabled={busy}>
               复制
+            </button>
+            <button type="button" style={{ ...BTN_PRIMARY, opacity: busy ? 0.6 : 1 }} onClick={save} disabled={busy}>
+              保存
             </button>
           </div>
         </div>

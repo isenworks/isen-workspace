@@ -169,7 +169,7 @@ function NumField({ label, value, onChange, unit, placeholder }) {
         {unit ? (
           <span style={{
             position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-            fontSize: '11px', color: 'var(--text-muted)', pointerEvents: 'none',
+            fontSize: '11px', color: 'var(--text-1)', pointerEvents: 'none',
           }}>{unit}</span>
         ) : null}
       </div>

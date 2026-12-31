@@ -23,7 +23,17 @@ const ITEMS = [
   { key: 'sample', name: '种草样品',   purpose: '给种草官小B寄样种草，回传卖货素材' },
 ];
 
-const SLOT_SUGGESTIONS = ['超五资源位'];
+const DEFAULT_CHANNELS = ['鲸灵渠道'];
+const SLOT_OPTIONS = ['超一', '超二', '超三', '超四', '超五'];
+
+/* 资源位在表单里只显示「超一~超五」，复制时再补回「资源位」三个字 */
+function normalizeSlot(s) {
+  return String(s || '').replace(/资源位$/, '');
+}
+function slotLabel(s) {
+  const v = normalizeSlot(s);
+  return v ? `${v}资源位` : '';
+}
 
 function curUserId() {
   try {
@@ -32,8 +42,20 @@ function curUserId() {
   } catch { return 'anon'; }
 }
 const RECORDS_KEY = () => `template_activity_v1_${curUserId()}`;
+const CHANNELS_KEY = () => `template_channels_v1_${curUserId()}`;
 const DRAFT_KEY = () => `template_activity_draft_${curUserId()}`;
 const LAST_SAVED_KEY = () => `template_activity_last_saved_${curUserId()}`;
+
+function readChannels() {
+  try {
+    const raw = localStorage.getItem(CHANNELS_KEY());
+    const arr = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(arr)
+      ? arr.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim())
+      : [];
+    return list.length ? [...new Set(list)] : [...DEFAULT_CHANNELS];
+  } catch { return [...DEFAULT_CHANNELS]; }
+}
 
 function readRecords() {
   try {
@@ -50,12 +72,19 @@ function emptyForm() {
   return {
     channel: '',
     date: getToday(),
-    slot: '超五资源位',
+    slot: '超五',
     target: '',
     rates: Object.fromEntries(ITEMS.map(it => [it.key, ''])),
     reason: '',
-    notes: { ratio: '', commission: '', goods: '' },
+    note: '',
   };
+}
+
+/* 兼容旧数据：历史记录里 note 可能是字符串，也可能是 {ratio,commission,goods} */
+function noteOf(rec) {
+  if (rec && typeof rec.note === 'string') return rec.note;
+  const n = rec?.notes || {};
+  return [n.ratio, n.commission, n.goods].filter(x => x && String(x).trim()).join('\n');
 }
 
 function roundHundred(n) {
@@ -93,26 +122,24 @@ function computeAmounts(target, rates) {
   return { amounts: out, total, ratio };
 }
 
-/* 生成申请单纯文本（格式固定） */
+/* 生成申请单纯文本（格式固定；选填项为空时整段省略） */
 function buildText(rec) {
   const { amounts, total, ratio } = computeAmounts(rec.target, rec.rates);
   const lines = [
     '一、基础信息',
-    `1、${rec.channel} ${dateCN(rec.date)} ${rec.slot}`,
+    `1、${rec.channel} ${dateCN(rec.date)} ${slotLabel(rec.slot)}`,
     `2、活动目标：${Number(rec.target) || 0}，费用预估：${total}，费比：${ratio.toFixed(2)}%`,
-    `3、申请事由：${rec.reason || ''}`,
+  ];
+  if (String(rec.reason || '').trim()) lines.push(`3、申请事由：${String(rec.reason).trim()}`);
+  lines.push(
     '',
     '二、费用明细',
     ...ITEMS.map((it, i) =>
       `${i + 1}、${it.name}：${fmtRate(rec.rates?.[it.key])}%，预估金额：${amounts[it.key]}，作用：${it.purpose}`
-    ),
-    '',
-    '三、补充说明',
-    `1、费比：${rec.notes?.ratio || ''}`,
-    `2、翻倍佣金：${rec.notes?.commission || ''}`,
-    `3、货盘：${rec.notes?.goods || ''}`,
-    '（详细货盘见附件）',
-  ];
+    )
+  );
+  const note = noteOf(rec).trim();
+  if (note) lines.push('', '三、补充说明', note);
   return lines.join('\n');
 }
 
@@ -178,6 +205,20 @@ const BTN_PRIMARY = {
   boxShadow: '0 3px 8px rgba(var(--s-rgb),0.25)',
   transition: 'all .15s',
 };
+const MINI_BTN = {
+  width: '36px',
+  height: '36px',
+  flexShrink: 0,
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 0,
+  border: '1px solid var(--ink-200)',
+  borderRadius: '9px',
+  background: 'transparent',
+  color: 'var(--text-muted)',
+  cursor: 'pointer',
+};
 
 function SectionTitle({ index, children }) {
   return (
@@ -192,10 +233,13 @@ function SectionTitle({ index, children }) {
 export default function TemplatesPage() {
   const toast = useToast();
   const [records, setRecords] = useState(readRecords);
+  const [channels, setChannels] = useState(readChannels);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(() => ({ ...emptyForm(), channel: readChannels()[0] || '' }));
   const [lastSavedAt, setLastSavedAt] = useState(readLastSaved);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [channelsOpen, setChannelsOpen] = useState(false);
+  const [channelDraft, setChannelDraft] = useState([]);
   const [preview, setPreview] = useState(null);
   const [confirmDel, setConfirmDel] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -214,7 +258,14 @@ export default function TemplatesPage() {
       const raw = localStorage.getItem(DRAFT_KEY());
       const d = raw ? JSON.parse(raw) : null;
       if (d?.form) {
-        setForm({ ...emptyForm(), ...d.form, notes: { ...emptyForm().notes, ...(d.form.notes || {}) }, rates: { ...emptyForm().rates, ...(d.form.rates || {}) } });
+        const base = emptyForm();
+        const { notes: legacyNotes, ...rest } = d.form;
+        setForm({
+          ...base,
+          ...rest,
+          note: typeof d.form.note === 'string' ? d.form.note : noteOf({ notes: legacyNotes }),
+          rates: { ...base.rates, ...(d.form.rates || {}) },
+        });
         setEditingId(d.editingId || null);
         dirtyRef.current = false;
         toast.info('已恢复上次未保存的草稿');
@@ -256,7 +307,7 @@ export default function TemplatesPage() {
 
   function setField(k, v) { dirtyRef.current = true; setForm(f => ({ ...f, [k]: v })); }
   function setRate(k, v) { dirtyRef.current = true; setForm(f => ({ ...f, rates: { ...f.rates, [k]: v } })); }
-  function setNote(k, v) { dirtyRef.current = true; setForm(f => ({ ...f, notes: { ...f.notes, [k]: v } })); }
+  function setNote(v) { dirtyRef.current = true; setForm(f => ({ ...f, note: v })); }
 
   function validate() {
     if (!form.channel.trim()) return '请填写渠道';
@@ -275,11 +326,7 @@ export default function TemplatesPage() {
       target: Number(form.target) || 0,
       rates: Object.fromEntries(ITEMS.map(it => [it.key, Number(form.rates[it.key]) || 0])),
       reason: form.reason.trim(),
-      notes: {
-        ratio: form.notes.ratio.trim(),
-        commission: form.notes.commission.trim(),
-        goods: form.notes.goods.trim(),
-      },
+      note: form.note.trim(),
     };
   }
 
@@ -296,6 +343,11 @@ export default function TemplatesPage() {
     try {
       const now = Date.now();
       const base = currentRecord();
+      if (base.channel && !channels.includes(base.channel)) {
+        const nextCh = [...channels, base.channel];
+        setChannels(nextCh);
+        try { localStorage.setItem(CHANNELS_KEY(), JSON.stringify(nextCh)); } catch { /* ignore */ }
+      }
       const existing = records.find(r => r.id === editingId);
       const rec = {
         ...base,
@@ -335,11 +387,11 @@ export default function TemplatesPage() {
     setForm({
       channel: rec.channel || '',
       date: rec.date || blank.date,
-      slot: rec.slot || '',
+      slot: normalizeSlot(rec.slot) || blank.slot,
       target: rec.target ? String(rec.target) : '',
       rates: Object.fromEntries(ITEMS.map(it => [it.key, rec.rates?.[it.key] != null ? String(rec.rates[it.key]) : ''])),
       reason: rec.reason || '',
-      notes: { ...blank.notes, ...(rec.notes || {}) },
+      note: noteOf(rec),
     });
     setEditingId(rec.id);
     setHistoryOpen(false);
@@ -354,11 +406,11 @@ export default function TemplatesPage() {
     setForm({
       channel: rec.channel || '',
       date: blank.date,
-      slot: rec.slot || '',
+      slot: normalizeSlot(rec.slot) || blank.slot,
       target: rec.target ? String(rec.target) : '',
       rates: Object.fromEntries(ITEMS.map(it => [it.key, rec.rates?.[it.key] != null ? String(rec.rates[it.key]) : ''])),
       reason: rec.reason || '',
-      notes: { ...blank.notes, ...(rec.notes || {}) },
+      note: noteOf(rec),
     });
     setEditingId(null);
     setHistoryOpen(false);
@@ -377,7 +429,7 @@ export default function TemplatesPage() {
   }
 
   function newDraft() {
-    setForm(emptyForm());
+    setForm({ ...emptyForm(), channel: channels[0] || '' });
     setEditingId(null);
     dirtyRef.current = false;
     try { localStorage.removeItem(DRAFT_KEY()); } catch { /* ignore */ }
@@ -385,11 +437,33 @@ export default function TemplatesPage() {
     toast.info('已新建空白申请');
   }
 
-  const slots = useMemo(() => {
-    const set = new Set(SLOT_SUGGESTIONS);
-    records.forEach(r => { if (r.slot) set.add(r.slot); });
+  function openChannels() {
+    setChannelDraft([...channels]);
+    setChannelsOpen(true);
+  }
+
+  function saveChannels() {
+    const clean = [...new Set(channelDraft.map(c => String(c || '').trim()).filter(Boolean))];
+    if (clean.length === 0) { toast.warn('至少保留一个渠道'); return; }
+    setChannels(clean);
+    try { localStorage.setItem(CHANNELS_KEY(), JSON.stringify(clean)); } catch { /* ignore */ }
+    if (!clean.includes(form.channel)) setField('channel', clean[0]);
+    setChannelsOpen(false);
+    toast.success('渠道已更新');
+  }
+
+  const channelOptions = useMemo(() => {
+    const set = new Set(channels);
+    if (form.channel) set.add(form.channel);
     return [...set];
-  }, [records]);
+  }, [channels, form.channel]);
+
+  const slotOptions = useMemo(() => {
+    const set = new Set(SLOT_OPTIONS);
+    const cur = normalizeSlot(form.slot);
+    if (cur) set.add(cur);
+    return [...set];
+  }, [form.slot]);
 
   const historySorted = useMemo(
     () => [...records].sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.updatedAt || 0) - (a.updatedAt || 0)),
@@ -444,18 +518,37 @@ export default function TemplatesPage() {
           <div className="tmpl-3">
             <div>
               <label style={LABEL}>渠道</label>
-              <input style={INPUT} value={form.channel} onChange={e => setField('channel', e.target.value)} placeholder="如：鲸灵渠道" />
+              <div style={{ display: 'flex', gap: 6 }}>
+                <select
+                  style={{ ...INPUT, flex: 1, minWidth: 0 }}
+                  value={form.channel}
+                  onChange={e => setField('channel', e.target.value)}
+                >
+                  {!form.channel && <option value="">请选择渠道</option>}
+                  {channelOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <button type="button" onClick={openChannels} title="管理渠道（增删改）" style={MINI_BTN}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />
+                  </svg>
+                </button>
+              </div>
             </div>
             <div>
               <label style={LABEL}>活动日期</label>
               <input style={INPUT} type="date" value={form.date} onChange={e => setField('date', e.target.value)} />
             </div>
             <div>
-              <label style={LABEL}>资源位</label>
-              <input style={INPUT} list="tmpl-slots" value={form.slot} onChange={e => setField('slot', e.target.value)} placeholder="如：超五资源位" />
-              <datalist id="tmpl-slots">
-                {slots.map(s => <option key={s} value={s} />)}
-              </datalist>
+              <span style={{ ...LABEL, visibility: 'hidden' }} aria-hidden="true">资源位</span>
+              <select
+                aria-label="资源位"
+                style={INPUT}
+                value={form.slot}
+                onChange={e => setField('slot', e.target.value)}
+              >
+                {slotOptions.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
             </div>
           </div>
 
@@ -488,12 +581,11 @@ export default function TemplatesPage() {
 
           <div style={{ marginTop: 12 }}>
             <label style={LABEL}>申请事由</label>
-            <textarea
-              style={{ ...INPUT, minHeight: 64, lineHeight: 1.55, resize: 'vertical', paddingTop: 8, paddingBottom: 8 }}
-              rows={2}
+            <input
+              style={INPUT}
               value={form.reason}
               onChange={e => setField('reason', e.target.value)}
-              placeholder="申请本次活动专项营销预算，撬动平台流量、提升用户转化与团长推品意愿，保障业绩目标达成"
+              placeholder="选填，一行说明申请目的（留空则复制时不展示）"
             />
           </div>
 
@@ -551,38 +643,14 @@ export default function TemplatesPage() {
 
           <SectionTitle index="三">补充说明</SectionTitle>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <label style={LABEL}>费比</label>
-              <textarea
-                style={{ ...INPUT, minHeight: 56, lineHeight: 1.55, resize: 'vertical', paddingTop: 8, paddingBottom: 8 }}
-                rows={2}
-                value={form.notes.ratio}
-                onChange={e => setNote('ratio', e.target.value)}
-                placeholder="本次综合费比13.48%，对比上月的17.5%，砍掉了低效的牵手费和Top奖励。"
-              />
-            </div>
-            <div>
-              <label style={LABEL}>翻倍佣金</label>
-              <textarea
-                style={{ ...INPUT, minHeight: 56, lineHeight: 1.55, resize: 'vertical', paddingTop: 8, paddingBottom: 8 }}
-                rows={2}
-                value={form.notes.commission}
-                onChange={e => setNote('commission', e.target.value)}
-                placeholder="取消（过往无法正常开票），本期开始将翻倍佣金做进基础佣金，在不额外增加费用的情况下保证正常开票。"
-              />
-            </div>
-            <div>
-              <label style={LABEL}>货盘</label>
-              <textarea
-                style={{ ...INPUT, minHeight: 64, lineHeight: 1.55, resize: 'vertical', paddingTop: 8, paddingBottom: 8 }}
-                rows={3}
-                value={form.notes.goods}
-                onChange={e => setNote('goods', e.target.value)}
-                placeholder="老主推品不动保持基本盘销售，从本次活动开始，定向找平台潜力团长、店主种草母后恩点的外网爆品…"
-              />
-              <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: 4 }}>（详细货盘见附件）</div>
-            </div>
+          <div>
+            <textarea
+              style={{ ...INPUT, minHeight: 72, lineHeight: 1.6, resize: 'vertical', paddingTop: 8, paddingBottom: 8 }}
+              rows={3}
+              value={form.note}
+              onChange={e => setNote(e.target.value)}
+              placeholder="选填：费比说明、翻倍佣金、货盘等，可自由填写；留空则复制时不展示本节。"
+            />
           </div>
 
           {/* 操作条 */}
@@ -607,6 +675,33 @@ export default function TemplatesPage() {
           </div>
         </div>
       </div>
+
+      {/* 渠道管理 */}
+      <Modal open={channelsOpen} onClose={() => setChannelsOpen(false)} title="管理渠道" maxWidth={440}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '48vh', overflowY: 'auto' }}>
+          {channelDraft.map((c, i) => (
+            <div key={i} style={{ display: 'flex', gap: 6 }}>
+              <input
+                style={INPUT}
+                value={c}
+                placeholder="渠道名称"
+                onChange={e => setChannelDraft(list => list.map((x, idx) => (idx === i ? e.target.value : x)))}
+              />
+              <button
+                type="button"
+                onClick={() => setChannelDraft(list => list.filter((_, idx) => idx !== i))}
+                style={{ ...MINI_BTN, width: 44, color: 'var(--danger)', borderColor: 'rgba(255,59,48,0.28)' }}
+              >
+                删除
+              </button>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 14 }}>
+          <button type="button" style={BTN_GHOST} onClick={() => setChannelDraft(list => [...list, ''])}>+ 添加渠道</button>
+          <button type="button" style={BTN_PRIMARY} onClick={saveChannels}>完成</button>
+        </div>
+      </Modal>
 
       {/* 历史记录 */}
       <Modal open={historyOpen} onClose={() => setHistoryOpen(false)} title="历史记录" maxWidth={640}>

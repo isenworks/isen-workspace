@@ -521,50 +521,119 @@ export default function TemplatesPage() {
     : '尚未保存';
 
   return (
-    <div className="flex-1 min-w-0 h-full flex" style={{ minHeight: 0 }}>
-      {/* 左侧模板栏 */}
-      <aside className="tmpl-rail">
-        <div className="tmpl-rail-title">模板</div>
-
-        <div className="tmpl-rail-sec">当前模板</div>
-        <button type="button" className="tmpl-rail-item">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="8" y1="13" x2="16" y2="13" />
-            <line x1="8" y1="17" x2="13" y2="17" />
-          </svg>
-          {TEMPLATE.name}
-        </button>
-
-        <div className="tmpl-rail-sec">最近申请{records.length ? ` · ${records.length}` : ''}</div>
-        <div className="tmpl-rail-recent">
-          {historySorted.slice(0, 6).map(r => (
-            <button
-              key={r.id}
-              type="button"
-              className={`tmpl-rail-recent-item ${editingId === r.id ? 'on' : ''}`}
-              onClick={() => loadRecord(r)}
-              title={`${r.channel || '未命名'} · ${shortDate(r.date)}`}
-            >
-              <span className="n">{r.channel || '未命名'} · {shortDate(r.date)}</span>
-              <span className="m">费比 {Number(r.ratio || 0).toFixed(2)}%</span>
-            </button>
-          ))}
-          {records.length === 0 && <div className="tmpl-rail-empty">还没有保存过申请</div>}
+    <div className="flex-1 min-w-0 h-full flex items-stretch gap-3" style={{ minHeight: 0 }}>
+      {/* 左：模板面板（与知识库左侧书架卡同构） */}
+      <aside className="tmpl-side glass-card rounded-2xl min-w-0 flex flex-col min-h-0 p-3">
+        <div className="flex items-center gap-2.5 px-1 pt-0.5 pb-2.5 flex-shrink-0">
+          <span className="w-[5px] h-[20px] rounded-full flex-shrink-0 self-center" style={{ background: 'var(--s-grad-bg)' }} />
+          <span className="text-[15.5px] font-bold text-ink-900 leading-none flex-shrink-0">模板</span>
+          <div className="flex-1" />
+          <button
+            type="button"
+            onClick={newDraft}
+            title="新建申请"
+            className="w-[24px] h-[24px] rounded-lg flex items-center justify-center flex-shrink-0 text-white transition-all hover:scale-105 active:scale-95"
+            style={{ background: 'var(--s-grad-bg)', boxShadow: '0 2px 6px rgba(var(--s-rgb),0.25)' }}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
         </div>
 
-        <div className="tmpl-rail-foot">
-          <button type="button" className="tmpl-rail-new" onClick={newDraft}>+ 新建申请</button>
-          <button type="button" className="tmpl-rail-link" onClick={() => setHistoryOpen(true)}>全部历史</button>
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-0.5 px-1">
+          {/* 当前模板 */}
+          <div className="flex items-center gap-3 px-2.5 min-h-[68px] rounded-xl" style={{ background: 'rgba(var(--s-rgb),0.08)' }}>
+            <span className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center flex-shrink-0 text-white" style={{ background: 'var(--s-main)' }}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="8" y1="13" x2="16" y2="13" />
+                <line x1="8" y1="17" x2="13" y2="17" />
+              </svg>
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[14px] leading-snug truncate font-semibold" style={{ color: 'var(--s-main)' }}>{TEMPLATE.name}</span>
+              <span className="block text-[11.5px] leading-snug text-ink-400 tabular-nums mt-1 truncate">
+                {records.length ? `${records.length} 份 · ${shortDate(historySorted[0]?.date) || '无日期'}` : '还没有保存过'}
+              </span>
+            </span>
+          </div>
+
+          {/* 最近申请 */}
+          <div className="flex items-center gap-1.5 pl-2 pr-2 pt-3 pb-1">
+            <span className="text-[12px] font-semibold text-ink-400">最近申请</span>
+            {records.length ? <span className="text-[11px] text-ink-300 tabular-nums">{records.length}</span> : null}
+            <div className="flex-1" />
+            {records.length ? (
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(true)}
+                className="text-[11.5px] text-ink-400 hover:text-[var(--s-main)] transition-colors"
+              >全部</button>
+            ) : null}
+          </div>
+
+          {historySorted.slice(0, 8).map(r => {
+            const on = editingId === r.id;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => loadRecord(r)}
+                className="flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-lg cursor-pointer transition-colors text-left"
+                style={on ? { background: 'rgba(var(--s-rgb),0.08)' } : undefined}
+                title={`${r.channel || '未命名'} · ${shortDate(r.date) || '无日期'}`}
+              >
+                <span
+                  className={`flex-1 min-w-0 text-[13px] truncate ${on ? 'font-semibold' : ''}`}
+                  style={{ color: on ? 'var(--s-main)' : 'var(--text-1)' }}
+                >
+                  {r.channel || '未命名'} · {shortDate(r.date) || '无日期'}
+                </span>
+                <span className="text-[11px] text-ink-300 tabular-nums flex-shrink-0">{Number(r.ratio || 0).toFixed(2)}%</span>
+              </button>
+            );
+          })}
+          {records.length === 0 && (
+            <div className="px-2 py-3 text-[12px] text-ink-300 leading-relaxed">
+              保存后的申请会出现在这里，点右上角「+」开始新建。
+            </div>
+          )}
+          {records.length > 8 && (
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="mt-1 mx-2 py-1.5 rounded-lg text-[12px] text-ink-400 hover:bg-ink-50 transition-colors"
+            >查看全部 {records.length} 份</button>
+          )}
+        </div>
+
+        <div className="pt-2 flex-shrink-0">
+          <button
+            type="button"
+            onClick={newDraft}
+            className="w-full h-[34px] rounded-[10px] text-[13px] font-semibold text-white transition-all hover:brightness-105 active:scale-[0.99]"
+            style={{ background: 'var(--s-grad-bg)', boxShadow: '0 2px 6px rgba(var(--s-rgb),0.22)' }}
+          >+ 新建申请</button>
         </div>
       </aside>
 
-      {/* 表单区 */}
-      <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto">
-        <div style={{ maxWidth: 1000, margin: '0 auto', padding: '18px 18px 28px' }}>
-          <div className="tmpl-head">
-            <div style={{ fontSize: '15.5px', fontWeight: 700, color: 'var(--text-1)' }}>活动申请</div>
+      {/* 右：表单卡（单卡内分区，参考知识库右侧正文区） */}
+      <div className="glass-card rounded-2xl flex-1 min-w-0 min-h-0 flex flex-col">
+        <div className="flex items-center gap-2 px-4 pt-3 pb-2.5 flex-shrink-0" style={{ borderBottom: '1px solid var(--ink-100)' }}>
+          <span className="w-[22px] h-[22px] rounded-[7px] flex items-center justify-center flex-shrink-0 text-white" style={{ background: 'var(--s-main)' }}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+            </svg>
+          </span>
+          <span className="text-[13.5px] font-semibold text-ink-900 truncate flex-shrink-0">{TEMPLATE.name}</span>
+          <span className="text-[11px] text-ink-300 tabular-nums flex-shrink-0 hidden sm:inline">
+            已填 {doneCount}/{checks.length}{firstMissing ? ` · 还差${firstMissing.label}` : ' · 可复制'}
+          </span>
+          <div className="flex-1 min-w-0 flex items-center justify-end gap-2">
+            <span className="tmpl-status-bar hidden md:block"><i style={{ width: `${(doneCount / checks.length) * 100}%` }} /></span>
             <div className="tmpl-head-actions">
               <button type="button" style={BTN_GHOST} onClick={() => setHistoryOpen(true)}>
                 历史记录{records.length ? ` · ${records.length}` : ''}
@@ -572,17 +641,13 @@ export default function TemplatesPage() {
               <button type="button" style={BTN_GHOST} onClick={newDraft}>新建</button>
             </div>
           </div>
+        </div>
 
-          <div className="tmpl-status">
-            <span>已填 {doneCount}/{checks.length}{firstMissing ? ` · 还差${firstMissing.label}` : ' · 可复制'}</span>
-            <span className="tmpl-status-bar"><i style={{ width: `${(doneCount / checks.length) * 100}%` }} /></span>
-          </div>
-
-          {/* 表单：三张卡 */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
+        <div style={{ maxWidth: 960, margin: '0 auto', padding: '16px 20px 20px' }}>
 
           {/* 一、基础信息 */}
-          <div className="glass-card rounded-2xl" style={{ padding: '16px 18px' }}>
+          <div>
             <SectionTitle
               index="一"
               right={<>{baseDone}/4 {baseDone === 4 ? <CheckMark /> : null}</>}
@@ -671,10 +736,10 @@ export default function TemplatesPage() {
             </div>
           </div>
 
-          <div className="tmpl-split">
+          <div className="tmpl-split" style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--ink-100)' }}>
 
           {/* 二、费用明细 */}
-          <div className="glass-card rounded-2xl" style={{ padding: '16px 18px' }}>
+          <div>
             <SectionTitle index="二" right={<>{rateDone}/5</>}>费用明细</SectionTitle>
 
             <div style={{
@@ -761,7 +826,7 @@ export default function TemplatesPage() {
           </div>
 
           {/* 三、补充说明 */}
-          <div className="glass-card rounded-2xl" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <SectionTitle index="三" right="选填">补充说明</SectionTitle>
             <textarea
               style={{
@@ -784,14 +849,10 @@ export default function TemplatesPage() {
           </div>
           </div>
         </div>
+        </div>
 
-        {/* 操作条 */}
-        <div className="glass-card rounded-2xl" style={{
-          position: 'sticky', bottom: 0, marginTop: 12,
-          padding: '10px 14px',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-          background: 'var(--surface-card)',
-        }}>
+        {/* 吸底操作条 */}
+        <div className="flex items-center justify-between gap-3 flex-shrink-0" style={{ padding: '10px 16px', borderTop: '1px solid var(--ink-100)' }}>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
             上次保存：{lastSavedText}
           </span>
@@ -915,7 +976,6 @@ export default function TemplatesPage() {
           </button>
         </div>
       </Modal>
-      </div>
     </div>
   );
 }

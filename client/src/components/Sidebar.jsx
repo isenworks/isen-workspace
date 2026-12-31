@@ -35,9 +35,9 @@ const NAV_MAIN = [
   { key: 'home',     label: '主页' },
   { key: 'plan',     label: '计划总结' },
   { key: 'calendar', label: '日历' },
-  { key: 'templates', label: '模板' },
   { key: 'annual',   label: '发展规划' },
   { key: 'inbox',    label: '小记' },
+  { key: 'templates', label: '模板' },
   { key: 'knowledge', label: '知识库' },
   { key: 'ai',        label: '小亦Ai' },
 ];

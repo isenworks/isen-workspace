@@ -23,8 +23,17 @@ const ITEMS = [
   { key: 'sample', name: '种草样品',   purpose: '给种草官小B寄样种草，回传卖货素材' },
 ];
 
-const DEFAULT_CHANNELS = ['鲸灵渠道'];
+const DEFAULT_CHANNELS = ['鲸灵'];
 const SLOT_OPTIONS = ['超一', '超二', '超三', '超四', '超五'];
+
+/* 渠道：表单只显示名称（鲸灵），复制时补回「渠道」两个字 */
+function normalizeChannel(s) {
+  return String(s || '').replace(/渠道$/, '');
+}
+function channelLabel(s) {
+  const v = normalizeChannel(s);
+  return v ? `${v}渠道` : '';
+}
 
 /* 资源位在表单里只显示「超一~超五」，复制时再补回「资源位」三个字 */
 function normalizeSlot(s) {
@@ -51,7 +60,7 @@ function readChannels() {
     const raw = localStorage.getItem(CHANNELS_KEY());
     const arr = raw ? JSON.parse(raw) : [];
     const list = Array.isArray(arr)
-      ? arr.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim())
+      ? arr.map(x => normalizeChannel(typeof x === 'string' ? x : '').trim()).filter(Boolean)
       : [];
     return list.length ? [...new Set(list)] : [...DEFAULT_CHANNELS];
   } catch { return [...DEFAULT_CHANNELS]; }
@@ -127,7 +136,7 @@ function buildText(rec) {
   const { amounts, total, ratio } = computeAmounts(rec.target, rec.rates);
   const lines = [
     '一、基础信息',
-    `1、${rec.channel} ${dateCN(rec.date)} ${slotLabel(rec.slot)}`,
+    `1、${channelLabel(rec.channel)} ${dateCN(rec.date)} ${slotLabel(rec.slot)}`,
     `2、活动目标：${Number(rec.target) || 0}，费用预估：${total}，费比：${ratio.toFixed(2)}%`,
   ];
   if (String(rec.reason || '').trim()) lines.push(`3、申请事由：${String(rec.reason).trim()}`);
@@ -220,12 +229,28 @@ const MINI_BTN = {
   cursor: 'pointer',
 };
 
-function SectionTitle({ index, children }) {
+function CheckMark() {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '20px 0 10px' }}>
-      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--s-main)' }}>{index}</span>
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--s-main)' }}>
+      <path d="M20 6L9 17l-5-5" />
+    </svg>
+  );
+}
+
+function SectionTitle({ index, children, right }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 12px' }}>
+      <span style={{
+        width: 18, height: 18, flexShrink: 0, textAlign: 'center',
+        borderRadius: 6, background: 'rgba(var(--s-rgb),0.10)',
+        color: 'var(--s-main)', fontSize: '11px', fontWeight: 700, lineHeight: '18px',
+      }}>{index}</span>
       <span style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-1)' }}>{children}</span>
-      <span style={{ flex: 1, height: 1, background: 'var(--ink-100)' }} />
+      {right ? (
+        <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>
+          {right}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -320,7 +345,7 @@ export default function TemplatesPage() {
 
   function currentRecord() {
     return {
-      channel: form.channel.trim(),
+      channel: normalizeChannel(form.channel).trim(),
       date: form.date,
       slot: form.slot.trim(),
       target: Number(form.target) || 0,
@@ -385,7 +410,7 @@ export default function TemplatesPage() {
   function loadRecord(rec) {
     const blank = emptyForm();
     setForm({
-      channel: rec.channel || '',
+      channel: normalizeChannel(rec.channel),
       date: rec.date || blank.date,
       slot: normalizeSlot(rec.slot) || blank.slot,
       target: rec.target ? String(rec.target) : '',
@@ -404,7 +429,7 @@ export default function TemplatesPage() {
   function duplicateRecord(rec) {
     const blank = emptyForm();
     setForm({
-      channel: rec.channel || '',
+      channel: normalizeChannel(rec.channel),
       date: blank.date,
       slot: normalizeSlot(rec.slot) || blank.slot,
       target: rec.target ? String(rec.target) : '',
@@ -443,7 +468,7 @@ export default function TemplatesPage() {
   }
 
   function saveChannels() {
-    const clean = [...new Set(channelDraft.map(c => String(c || '').trim()).filter(Boolean))];
+    const clean = [...new Set(channelDraft.map(c => normalizeChannel(String(c || '')).trim()).filter(Boolean))];
     if (clean.length === 0) { toast.warn('至少保留一个渠道'); return; }
     setChannels(clean);
     try { localStorage.setItem(CHANNELS_KEY(), JSON.stringify(clean)); } catch { /* ignore */ }
@@ -454,7 +479,8 @@ export default function TemplatesPage() {
 
   const channelOptions = useMemo(() => {
     const set = new Set(channels);
-    if (form.channel) set.add(form.channel);
+    const cur = normalizeChannel(form.channel);
+    if (cur) set.add(cur);
     return [...set];
   }, [channels, form.channel]);
 
@@ -464,6 +490,19 @@ export default function TemplatesPage() {
     if (cur) set.add(cur);
     return [...set];
   }, [form.slot]);
+
+  /* 必填完成度：渠道/日期/资源位/目标 + 5 个费率 */
+  const checks = useMemo(() => ([
+    { key: 'channel', ok: !!normalizeChannel(form.channel).trim(), label: '渠道' },
+    { key: 'date', ok: !!form.date, label: '活动日期' },
+    { key: 'slot', ok: !!normalizeSlot(form.slot).trim(), label: '资源位' },
+    { key: 'target', ok: Number(form.target) > 0, label: '活动目标' },
+    ...ITEMS.map(it => ({ key: it.key, ok: String(form.rates[it.key] || '').trim() !== '', label: `${it.name}费率` })),
+  ]), [form]);
+  const doneCount = checks.filter(c => c.ok).length;
+  const baseDone = checks.slice(0, 4).filter(c => c.ok).length;
+  const rateDone = checks.slice(4).filter(c => c.ok).length;
+  const firstMissing = checks.find(c => !c.ok);
 
   const historySorted = useMemo(
     () => [...records].sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.updatedAt || 0) - (a.updatedAt || 0)),
@@ -493,7 +532,7 @@ export default function TemplatesPage() {
         </div>
 
         {/* 模板切换（当前仅活动申请，后续模板在此扩展） */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 2px 10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 2px 10px', flexWrap: 'wrap', rowGap: 6 }}>
           <span style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '5px 12px', borderRadius: 999,
@@ -509,169 +548,223 @@ export default function TemplatesPage() {
             {TEMPLATE.name}
           </span>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{TEMPLATE.desc}</span>
+          <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+              已填 {doneCount}/{checks.length}{firstMissing ? ` · 还差${firstMissing.label}` : ' · 可复制'}
+            </span>
+            <span style={{ width: 64, height: 4, borderRadius: 99, background: 'rgba(120,120,128,0.18)', overflow: 'hidden', flexShrink: 0 }}>
+              <span style={{
+                display: 'block', height: '100%', borderRadius: 99,
+                width: `${(doneCount / checks.length) * 100}%`,
+                background: 'var(--s-main)', transition: 'width .2s',
+              }} />
+            </span>
+          </span>
         </div>
 
-        {/* 表单 */}
-        <div className="glass-card rounded-2xl" style={{ padding: '16px 20px 8px' }}>
-          <SectionTitle index="一">基础信息</SectionTitle>
+        {/* 表单：三张卡 */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
-          <div className="tmpl-3">
-            <div>
-              <label style={LABEL}>渠道</label>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <select
-                  style={{ ...INPUT, flex: 1, minWidth: 0 }}
-                  value={form.channel}
-                  onChange={e => setField('channel', e.target.value)}
-                >
-                  {!form.channel && <option value="">请选择渠道</option>}
-                  {channelOptions.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-                <button type="button" onClick={openChannels} title="管理渠道（增删改）" style={MINI_BTN}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 20h9" />
-                    <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-            <div>
-              <label style={LABEL}>活动日期</label>
-              <input style={INPUT} type="date" value={form.date} onChange={e => setField('date', e.target.value)} />
-            </div>
-            <div>
-              <span style={{ ...LABEL, visibility: 'hidden' }} aria-hidden="true">资源位</span>
-              <select
-                aria-label="资源位"
-                style={INPUT}
-                value={form.slot}
-                onChange={e => setField('slot', e.target.value)}
-              >
-                {slotOptions.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </div>
-          </div>
+          {/* 一、基础信息 */}
+          <div className="glass-card rounded-2xl" style={{ padding: '16px 18px' }}>
+            <SectionTitle
+              index="一"
+              right={<>{baseDone}/4 {baseDone === 4 ? <CheckMark /> : null}</>}
+            >基础信息</SectionTitle>
 
-          <div className="tmpl-3" style={{ marginTop: 12 }}>
-            <div>
-              <label style={LABEL}>活动目标</label>
-              <input
-                style={INPUT}
-                inputMode="numeric"
-                value={form.target}
-                onChange={e => setField('target', e.target.value.replace(/[^\d]/g, ''))}
-                placeholder="如：600000"
-              />
-            </div>
-            <div>
-              <label style={LABEL}>费用预估（自动）</label>
-              <div style={{ ...INPUT, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: 'rgba(120,120,128,0.07)', color: 'var(--text-1)' }}>
-                <span style={{ fontWeight: 600 }}>{fmtInt(total)}</span>
-                <span style={{ fontSize: '10px', color: 'var(--text-muted)', flexShrink: 0 }}>自动</span>
-              </div>
-            </div>
-            <div>
-              <label style={LABEL}>费比（自动）</label>
-              <div style={{ ...INPUT, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: 'rgba(120,120,128,0.07)', color: 'var(--text-1)' }}>
-                <span style={{ fontWeight: 600 }}>{ratio.toFixed(2)}%</span>
-                <span style={{ fontSize: '10px', color: 'var(--text-muted)', flexShrink: 0 }}>自动</span>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ marginTop: 12 }}>
-            <label style={LABEL}>申请事由</label>
-            <input
-              style={INPUT}
-              value={form.reason}
-              onChange={e => setField('reason', e.target.value)}
-              placeholder="选填，一行说明申请目的（留空则复制时不展示）"
-            />
-          </div>
-
-          <SectionTitle index="二">费用明细</SectionTitle>
-          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', margin: '-4px 0 8px' }}>
-            预估金额 = 活动目标 × 费率，按百元取整
-          </div>
-
-          <div className="tmpl-items-head">
-            <span>项目</span>
-            <span>费率</span>
-            <span style={{ textAlign: 'right' }}>预估金额</span>
-            <span>作用</span>
-          </div>
-
-          {ITEMS.map(it => (
-            <div key={it.key} className="tmpl-item">
-              <span className="ti-name" style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-1)' }}>{it.name}</span>
+            <div className="tmpl-3">
               <div>
-                <span className="ti-cap">费率</span>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    style={{ ...INPUT, paddingRight: 24, fontSize: '12.5px' }}
-                    inputMode="decimal"
-                    value={form.rates[it.key]}
-                    onChange={e => {
-                      const v = e.target.value.replace(/[^\d.]/g, '');
-                      const parts = v.split('.');
-                      setRate(it.key, parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : v);
-                    }}
-                    placeholder="0.00"
-                  />
-                  <span style={{ position: 'absolute', right: 9, top: '50%', transform: 'translateY(-50%)', fontSize: '11px', color: 'var(--text-muted)' }}>%</span>
+                <label style={LABEL}>渠道</label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <select
+                    style={{ ...INPUT, flex: 1, minWidth: 0 }}
+                    value={form.channel}
+                    onChange={e => setField('channel', e.target.value)}
+                  >
+                    {!form.channel && <option value="">请选择渠道</option>}
+                    {channelOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <button type="button" onClick={openChannels} title="管理渠道（增删改）" style={MINI_BTN}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />
+                    </svg>
+                  </button>
                 </div>
               </div>
-              <div style={{ textAlign: 'right' }}>
-                <span className="ti-cap" style={{ textAlign: 'left' }}>预估金额</span>
-                <span style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums' }}>
-                  {fmtInt(amounts[it.key])}
-                </span>
+              <div>
+                <label style={LABEL}>活动日期</label>
+                <input style={INPUT} type="date" value={form.date} onChange={e => setField('date', e.target.value)} />
               </div>
-              <span className="ti-purpose" style={{ fontSize: '11px', lineHeight: 1.5, color: 'var(--text-muted)' }}>{it.purpose}</span>
+              <div>
+                <span style={{ ...LABEL, visibility: 'hidden' }} aria-hidden="true">资源位</span>
+                <select
+                  aria-label="资源位"
+                  style={INPUT}
+                  value={form.slot}
+                  onChange={e => setField('slot', e.target.value)}
+                >
+                  {slotOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
             </div>
-          ))}
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 2px 2px' }}>
-            <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>明细合计</span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums' }}>
-              ¥{fmtInt(total)}
-              <span style={{ marginLeft: 10, fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)' }}>
-                综合费比 {ratio.toFixed(2)}%
-              </span>
-            </span>
+            <div className="tmpl-g2" style={{ marginTop: 12 }}>
+              <div>
+                <label style={LABEL}>活动目标</label>
+                <input
+                  style={{
+                    ...INPUT,
+                    ...(String(form.target).trim() ? {} : { borderStyle: 'dashed', borderColor: 'rgba(var(--s-rgb),0.45)' }),
+                  }}
+                  inputMode="numeric"
+                  value={form.target}
+                  onChange={e => setField('target', e.target.value.replace(/[^\d]/g, ''))}
+                  placeholder="如：600000"
+                />
+              </div>
+              <div>
+                <label style={LABEL}>申请事由<span style={{ marginLeft: 6, fontSize: 10, fontWeight: 500, color: 'var(--text-muted)', background: 'rgba(120,120,128,0.12)', borderRadius: 4, padding: '0 5px' }}>选填</span></label>
+                <input
+                  style={{
+                    ...INPUT,
+                    ...(String(form.reason).trim() ? {} : { borderStyle: 'dashed', borderColor: 'rgba(120,120,128,0.45)' }),
+                  }}
+                  value={form.reason}
+                  onChange={e => setField('reason', e.target.value)}
+                  placeholder="一行说明申请目的，留空则不写入"
+                />
+              </div>
+            </div>
           </div>
 
-          <SectionTitle index="三">补充说明</SectionTitle>
+          {/* 二、费用明细 */}
+          <div className="glass-card rounded-2xl" style={{ padding: '16px 18px' }}>
+            <SectionTitle index="二" right={<>{rateDone}/5</>}>费用明细</SectionTitle>
 
-          <div>
+            <div style={{
+              display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              background: 'rgba(120,120,128,0.07)', borderRadius: 10,
+              padding: '10px 0', marginBottom: 12,
+            }}>
+              <div style={{ padding: '0 14px' }}>
+                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>活动目标</div>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums' }}>
+                  {fmtInt(Number(form.target) || 0)}
+                </div>
+              </div>
+              <div style={{ padding: '0 14px', borderLeft: '1px solid var(--ink-100)' }}>
+                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>费用预估</div>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums' }}>
+                  {fmtInt(total)}
+                </div>
+              </div>
+              <div style={{ padding: '0 14px', borderLeft: '1px solid var(--ink-100)' }}>
+                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>费比</div>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--s-main)', fontVariantNumeric: 'tabular-nums' }}>
+                  {ratio.toFixed(2)}%
+                </div>
+              </div>
+            </div>
+
+            <div className="tmpl-items-head">
+              <span>项目</span>
+              <span>费率</span>
+              <span style={{ textAlign: 'right' }}>预估金额</span>
+            </div>
+
+            {ITEMS.map(it => (
+              <div key={it.key} className="tmpl-item">
+                <div className="ti-name">
+                  <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-1)' }}>{it.name}</div>
+                  <div style={{ fontSize: '10.5px', lineHeight: 1.4, color: 'var(--text-muted)', marginTop: 1 }}>{it.purpose}</div>
+                </div>
+                <div>
+                  <span className="ti-cap">费率</span>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      style={{
+                        ...INPUT,
+                        height: 30,
+                        paddingRight: 20,
+                        fontSize: '12.5px',
+                        textAlign: 'right',
+                        ...(String(form.rates[it.key] || '').trim()
+                          ? {}
+                          : { borderStyle: 'dashed', borderColor: 'rgba(var(--s-rgb),0.45)' }),
+                      }}
+                      inputMode="decimal"
+                      value={form.rates[it.key]}
+                      onChange={e => {
+                        const v = e.target.value.replace(/[^\d.]/g, '');
+                        const parts = v.split('.');
+                        setRate(it.key, parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : v);
+                      }}
+                      placeholder="0.00"
+                    />
+                    <span style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', fontSize: '11px', color: 'var(--text-muted)' }}>%</span>
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <span className="ti-cap">预估金额</span>
+                  <span style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtInt(amounts[it.key])}
+                  </span>
+                </div>
+              </div>
+            ))}
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 10, borderTop: '1px solid var(--ink-100)' }}>
+              <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>明细合计</span>
+              <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums' }}>
+                ¥{fmtInt(total)}
+              </span>
+            </div>
+            <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: 6 }}>
+              预估金额 = 活动目标 × 费率，按百元取整
+            </div>
+          </div>
+
+          {/* 三、补充说明 */}
+          <div className="glass-card rounded-2xl" style={{ padding: '16px 18px' }}>
+            <SectionTitle index="三" right="选填">补充说明</SectionTitle>
             <textarea
-              style={{ ...INPUT, minHeight: 72, lineHeight: 1.6, resize: 'vertical', paddingTop: 8, paddingBottom: 8 }}
+              style={{
+                ...INPUT,
+                minHeight: 72,
+                lineHeight: 1.6,
+                resize: 'vertical',
+                paddingTop: 8,
+                paddingBottom: 8,
+                ...(String(form.note).trim()
+                  ? {}
+                  : { borderStyle: 'dashed', borderColor: 'rgba(120,120,128,0.45)' }),
+              }}
               rows={3}
               value={form.note}
               onChange={e => setNote(e.target.value)}
-              placeholder="选填：费比说明、翻倍佣金、货盘等，可自由填写；留空则复制时不展示本节。"
+              placeholder="费比说明、翻倍佣金、货盘等，可自由填写；留空则复制时不展示本节"
             />
           </div>
+        </div>
 
-          {/* 操作条 */}
-          <div style={{
-            position: 'sticky', bottom: 0, marginTop: 16,
-            padding: '12px 0 10px',
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-            background: 'var(--surface-card)',
-            borderTop: '1px solid var(--ink-100)',
-          }}>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-              上次保存：{lastSavedText}
-            </span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" style={BTN_GHOST} onClick={save} disabled={busy}>
-                保存
-              </button>
-              <button type="button" style={{ ...BTN_PRIMARY, opacity: busy ? 0.6 : 1 }} onClick={copyCurrent} disabled={busy}>
-                复制
-              </button>
-            </div>
+        {/* 操作条 */}
+        <div className="glass-card rounded-2xl" style={{
+          position: 'sticky', bottom: 0, marginTop: 12,
+          padding: '10px 14px',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+          background: 'var(--surface-card)',
+        }}>
+          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+            上次保存：{lastSavedText}
+          </span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" style={BTN_GHOST} onClick={save} disabled={busy}>
+              保存
+            </button>
+            <button type="button" style={{ ...BTN_PRIMARY, opacity: busy ? 0.6 : 1 }} onClick={copyCurrent} disabled={busy}>
+              复制
+            </button>
           </div>
         </div>
       </div>

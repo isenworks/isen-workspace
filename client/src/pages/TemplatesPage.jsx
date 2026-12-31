@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { today as getToday } from '../utils/date.js';
 import { useToast } from '../context/ToastContext.jsx';
 import Modal from '../components/Modal.jsx';
 import { cloudPush, cloudPull } from '../utils/cloudKV.js';
@@ -80,8 +79,8 @@ function readLastSaved() {
 function emptyForm() {
   return {
     channel: '',
-    date: getToday(),
-    slot: '超五',
+    date: '',
+    slot: '',
     target: '',
     rates: Object.fromEntries(ITEMS.map(it => [it.key, ''])),
     reason: '',
@@ -190,6 +189,17 @@ const LABEL = {
   color: 'var(--text-muted)',
   marginBottom: '5px',
   letterSpacing: '0.03em',
+};
+/* 未填状态：必填=浅品牌底+较深虚线；选填=中性虚线 */
+const EMPTY_REQUIRED = {
+  borderStyle: 'dashed',
+  borderWidth: '1.5px',
+  borderColor: 'rgba(var(--s-rgb),0.55)',
+  background: 'rgba(var(--s-rgb),0.045)',
+};
+const EMPTY_OPTIONAL = {
+  borderStyle: 'dashed',
+  borderColor: 'rgba(120,120,128,0.5)',
 };
 const BTN_GHOST = {
   padding: '7px 14px',
@@ -577,7 +587,11 @@ export default function TemplatesPage() {
                 <label style={LABEL}>渠道</label>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <select
-                    style={{ ...INPUT, flex: 1, minWidth: 0 }}
+                    style={{
+                      ...INPUT, flex: 1, minWidth: 0,
+                      color: form.channel ? 'var(--text-1)' : 'var(--text-muted)',
+                      ...(form.channel ? {} : EMPTY_REQUIRED),
+                    }}
                     value={form.channel}
                     onChange={e => setField('channel', e.target.value)}
                   >
@@ -594,16 +608,29 @@ export default function TemplatesPage() {
               </div>
               <div>
                 <label style={LABEL}>活动日期</label>
-                <input style={INPUT} type="date" value={form.date} onChange={e => setField('date', e.target.value)} />
+                <input
+                  style={{
+                    ...INPUT,
+                    color: form.date ? 'var(--text-1)' : 'var(--text-muted)',
+                    ...(form.date ? {} : EMPTY_REQUIRED),
+                  }}
+                  type="date"
+                  value={form.date}
+                  onChange={e => setField('date', e.target.value)}
+                />
               </div>
               <div>
-                <span style={{ ...LABEL, visibility: 'hidden' }} aria-hidden="true">资源位</span>
+                <label style={LABEL}>资源位</label>
                 <select
-                  aria-label="资源位"
-                  style={INPUT}
+                  style={{
+                    ...INPUT,
+                    color: form.slot ? 'var(--text-1)' : 'var(--text-muted)',
+                    ...(form.slot ? {} : EMPTY_REQUIRED),
+                  }}
                   value={form.slot}
                   onChange={e => setField('slot', e.target.value)}
                 >
+                  {!form.slot && <option value="">请选择资源位</option>}
                   {slotOptions.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
@@ -615,7 +642,7 @@ export default function TemplatesPage() {
                 <input
                   style={{
                     ...INPUT,
-                    ...(String(form.target).trim() ? {} : { borderStyle: 'dashed', borderColor: 'rgba(var(--s-rgb),0.45)' }),
+                    ...(String(form.target).trim() ? {} : EMPTY_REQUIRED),
                   }}
                   inputMode="numeric"
                   value={form.target}
@@ -628,7 +655,7 @@ export default function TemplatesPage() {
                 <input
                   style={{
                     ...INPUT,
-                    ...(String(form.reason).trim() ? {} : { borderStyle: 'dashed', borderColor: 'rgba(120,120,128,0.45)' }),
+                    ...(String(form.reason).trim() ? {} : EMPTY_OPTIONAL),
                   }}
                   value={form.reason}
                   onChange={e => setField('reason', e.target.value)}
@@ -691,7 +718,7 @@ export default function TemplatesPage() {
                         textAlign: 'right',
                         ...(String(form.rates[it.key] || '').trim()
                           ? {}
-                          : { borderStyle: 'dashed', borderColor: 'rgba(var(--s-rgb),0.45)' }),
+                          : EMPTY_REQUIRED),
                       }}
                       inputMode="decimal"
                       value={form.rates[it.key]}
@@ -738,7 +765,7 @@ export default function TemplatesPage() {
                 paddingBottom: 8,
                 ...(String(form.note).trim()
                   ? {}
-                  : { borderStyle: 'dashed', borderColor: 'rgba(120,120,128,0.45)' }),
+                  : EMPTY_OPTIONAL),
               }}
               rows={3}
               value={form.note}

@@ -266,33 +266,36 @@ export default function TemplateShell({ templates }) {
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-0.5 px-1">
-          {/* 模板列表 */}
-          {templates.map(t => {
-            const on = t.key === activeKey;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => switchTemplate(t.key)}
-                className="flex items-center gap-3 px-2.5 min-h-[64px] rounded-xl text-left transition-colors"
-                style={on ? { background: 'rgba(var(--s-rgb),0.08)' } : undefined}
-              >
-                <span
-                  className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center flex-shrink-0 text-white"
-                  style={{ background: on ? 'var(--s-main)' : 'rgba(120,120,128,0.55)' }}
-                >
-                  <t.Icon size={17} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span
-                    className={`block text-[14px] leading-snug truncate ${on ? 'font-semibold' : ''}`}
-                    style={{ color: on ? 'var(--s-main)' : 'var(--text-1)' }}
-                  >{t.name}</span>
-                  <span className="block text-[11.5px] leading-snug text-ink-400 mt-1 truncate">{t.desc}</span>
-                </span>
-              </button>
-            );
-          })}
+          {/* 模板选择：只展示当前模板，下拉切换 */}
+          <div className="relative flex-shrink-0">
+            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--s-main)' }}>
+              <def.Icon size={15} />
+            </span>
+            <select
+              value={activeKey}
+              onChange={e => switchTemplate(e.target.value)}
+              className="w-full h-[38px] appearance-none rounded-xl pl-8 pr-8 text-[13.5px] font-semibold cursor-pointer tabular-nums"
+              style={{
+                background: 'rgba(var(--s-rgb),0.06)',
+                border: '1px solid rgba(var(--s-rgb),0.20)',
+                color: 'var(--s-main)',
+                outline: 'none',
+                fontFamily: 'inherit',
+              }}
+            >
+              {templates.map(t => (
+                <option key={t.key} value={t.key} style={{ color: 'var(--text-1)', fontWeight: 500 }}>{t.name}</option>
+              ))}
+            </select>
+            <svg
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              width="12" height="12" viewBox="0 0 24 24" fill="none"
+              stroke="var(--s-main)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </div>
+          <div className="text-[11.5px] text-ink-400 px-1.5 pt-1.5 truncate">{def.desc}</div>
 
           {/* 当前模板的最近记录 */}
           <div className="flex items-center gap-1.5 pl-2 pr-2 pt-3 pb-1">

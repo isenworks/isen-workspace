@@ -1779,6 +1779,24 @@ textarea.input { resize: vertical; line-height: 1.5; min-height: 60px; }
   box-shadow: 0 0 0 3px rgba(var(--s-rgb),0.10) !important;
 }
 
+/* 行内图标按钮（如渠道旁的管理铅笔）：无框，hover 才出现浅底 */
+.tmpl-icon-btn {
+  width: 30px;
+  height: 34px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.tmpl-icon-btn:hover { background: rgba(120,120,128,0.12); color: var(--text-1); }
+
 /* 基础信息首行四项：渠道 / 活动日期 / 资源位 / 活动目标（带「万」单位，最窄） */
 .tmpl-4 {
   display: grid;

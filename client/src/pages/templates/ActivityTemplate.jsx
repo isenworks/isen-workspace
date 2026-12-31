@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import {
-  INPUT, LABEL, EMPTY_REQUIRED, FILLED, MINI_BTN,
+  INPUT, LABEL, EMPTY_REQUIRED, FILLED,
   normalizeChannel, channelLabel, roundYuan, fmtInt, fmtRate, dateCN, shortDate,
 } from './shared.js';
 
@@ -242,7 +242,7 @@ function Form({ form, setField, setRate, setNote, channels, openChannels }) {
                 {!form.channel && <option value="">请选择渠道</option>}
                 {channelOptions.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
-              <button type="button" onClick={openChannels} title="管理渠道（增删改）" style={MINI_BTN}>
+              <button type="button" onClick={openChannels} title="管理渠道（增删改）" className="tmpl-icon-btn">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 20h9" />
                   <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />
@@ -298,7 +298,7 @@ function Form({ form, setField, setRate, setNote, channels, openChannels }) {
               />
               <span style={{
                 position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                fontSize: '11px', color: 'var(--text-muted)', pointerEvents: 'none',
+                fontSize: '11px', color: 'var(--text-1)', pointerEvents: 'none',
               }}>万</span>
             </div>
           </div>
@@ -396,15 +396,6 @@ function Form({ form, setField, setRate, setNote, channels, openChannels }) {
             </div>
           ))}
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 10, borderTop: '1px solid var(--ink-100)' }}>
-            <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>明细合计</span>
-            <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums' }}>
-              ¥{fmtInt(total)}
-            </span>
-          </div>
-          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: 6 }}>
-            预估金额 = 活动目标 × 费率（四舍五入到元）
-          </div>
         </div>
 
         {/* 三、补充说明 */}

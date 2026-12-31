@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import {
-  INPUT, LABEL, EMPTY_REQUIRED, FILLED, MINI_BTN,
+  INPUT, LABEL, EMPTY_REQUIRED, FILLED,
   normalizeChannel, channelLabel, fmtInt, dateCN, shortDate,
 } from './shared.js';
 
@@ -223,7 +223,7 @@ function Form({ form, setField, channels, openChannels }) {
                 {!form.channel && <option value="">请选择渠道</option>}
                 {channelOptions.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
-              <button type="button" onClick={openChannels} title="管理渠道（增删改）" style={MINI_BTN}>
+              <button type="button" onClick={openChannels} title="管理渠道（增删改）" className="tmpl-icon-btn">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 20h9" />
                   <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />

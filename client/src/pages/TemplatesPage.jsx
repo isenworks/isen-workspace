@@ -190,16 +190,12 @@ const LABEL = {
   marginBottom: '5px',
   letterSpacing: '0.03em',
 };
-/* 未填状态：必填=浅品牌底+较深虚线；选填=中性虚线 */
+/* 未填状态：统一浅品牌底 + 较深虚线（选填靠「选填」标签区分） */
 const EMPTY_REQUIRED = {
   borderStyle: 'dashed',
   borderWidth: '1.5px',
   borderColor: 'rgba(var(--s-rgb),0.55)',
   background: 'rgba(var(--s-rgb),0.045)',
-};
-const EMPTY_OPTIONAL = {
-  borderStyle: 'dashed',
-  borderColor: 'rgba(120,120,128,0.5)',
 };
 const BTN_GHOST = {
   padding: '7px 14px',
@@ -270,7 +266,7 @@ export default function TemplatesPage() {
   const [records, setRecords] = useState(readRecords);
   const [channels, setChannels] = useState(readChannels);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(() => ({ ...emptyForm(), channel: readChannels()[0] || '' }));
+  const [form, setForm] = useState(emptyForm);
   const [lastSavedAt, setLastSavedAt] = useState(readLastSaved);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [channelsOpen, setChannelsOpen] = useState(false);
@@ -464,7 +460,7 @@ export default function TemplatesPage() {
   }
 
   function newDraft() {
-    setForm({ ...emptyForm(), channel: channels[0] || '' });
+    setForm(emptyForm());
     setEditingId(null);
     dirtyRef.current = false;
     try { localStorage.removeItem(DRAFT_KEY()); } catch { /* ignore */ }
@@ -655,7 +651,7 @@ export default function TemplatesPage() {
                 <input
                   style={{
                     ...INPUT,
-                    ...(String(form.reason).trim() ? {} : EMPTY_OPTIONAL),
+                    ...(String(form.reason).trim() ? {} : EMPTY_REQUIRED),
                   }}
                   value={form.reason}
                   onChange={e => setField('reason', e.target.value)}
@@ -765,7 +761,7 @@ export default function TemplatesPage() {
                 paddingBottom: 8,
                 ...(String(form.note).trim()
                   ? {}
-                  : EMPTY_OPTIONAL),
+                  : EMPTY_REQUIRED),
               }}
               rows={3}
               value={form.note}

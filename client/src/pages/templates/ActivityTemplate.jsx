@@ -11,7 +11,7 @@ import {
    - 复制：严格按申请单纯文本格式输出
    ============================================================ */
 
-/* 费用明细：项目名与「作用」为固定文案，仅费率可填 */
+/* 费用明细：项目名与「用途」为固定文案，仅费率可填 */
 const ITEMS = [
   { key: 'fixed',  name: '固定坑位费', purpose: '锁定资源位，保障活动基础流量' },
   { key: 'rebate', name: '满返激励',   purpose: '小B端卖货激励' },
@@ -152,7 +152,7 @@ function toText(rec) {
     '',
     '二、费用明细',
     ...ITEMS.map((it, i) =>
-      `${i + 1}、${it.name}：${fmtRate(rec.rates?.[it.key])}%，预估金额：${amounts[it.key]}，作用：${it.purpose}`
+      `${i + 1}、${it.name}：${fmtRate(rec.rates?.[it.key])}%，预估金额：${amounts[it.key]}，用途：${it.purpose}`
     )
   );
   const note = noteOf(rec).trim();
